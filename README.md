@@ -38,6 +38,18 @@ Sınav hazırlarken soruları farklı PDF ve görsellerden tek tek alıp düzenl
 - İlk yüklemeden sonra önbelleğe alınan uygulama dosyalarıyla çevrimdışı açılma desteği
 - Kayıt ve taslakları aynı tarayıcıda saklama
 
+## Ekran görüntüleri
+
+Aşağıdaki görseller, uygulamanın gerçek arayüzünün Chromium üzerinde masaüstü ve telefon ekran ölçülerinde alınmış ekran görüntüleridir. Ana dala yapılan başarılı kalite kontrolü çalıştırmalarında otomatik olarak yenilenir.
+
+### Masaüstü görünümü
+
+![Aren Academy TestMaker masaüstü görünümü](docs/screenshots/testmaker-desktop.png)
+
+### Mobil görünüm
+
+![Aren Academy TestMaker mobil görünümü](docs/screenshots/testmaker-mobile.png)
+
 ## Hızlı başlangıç
 
 Proje statik dosyalardan oluşur; paket kurulumu veya derleme gerekmez.
@@ -93,6 +105,8 @@ Test belgeleri ve sentetik örnek dosyalar [tests/browser](tests/browser/) klas�
 ├── .github/
 │   ├── ISSUE_TEMPLATE/
 │   └── workflows/
+├── docs/
+│   └── screenshots/
 ├── outputs/
 │   └── soru-sinav-atolyesi/
 │       ├── app.js
@@ -110,6 +124,10 @@ Test belgeleri ve sentetik örnek dosyalar [tests/browser](tests/browser/) klas�
 ├── README.md
 └── SECURITY.md
 ~~~
+
+## GitHub depo tanıtımı
+
+Depo sayfasındaki **About** bölümünün açıklaması, web sitesi ve konu etiketleri için önerilen değerler [docs/REPOSITORY_PROFILE.md](docs/REPOSITORY_PROFILE.md) dosyasında yer alır.
 
 ## Katkıda bulunma
 
