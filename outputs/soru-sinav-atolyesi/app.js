@@ -258,13 +258,12 @@ const pdfCtx = els.pdfCanvas.getContext("2d");
 const drawCtx = els.drawingCanvas.getContext("2d");
 
 async function init() {
-  els.logoutLink.hidden = !window.location.pathname.startsWith("/app/");
+  if (els.logoutLink) els.logoutLink.hidden = !window.location.pathname.startsWith("/app/");
   if (window.pdfjsLib) {
     window.pdfjsLib.GlobalWorkerOptions.workerSrc =
       "./vendor/pdf.worker.min.js";
   }
 
-  await restoreCropSources();
   bindEvents();
   updateCropModeUi();
   applyExamMode();
@@ -272,6 +271,8 @@ async function init() {
   updateBadges();
   redrawDrawingCanvas();
   refreshIcons();
+  await restoreCropSources();
+  updateBadges();
 }
 
 function bindEvents() {
@@ -2342,7 +2343,7 @@ function startQuestionMove(event) {
   if (!card || event.button !== 0 || !event.isPrimary || event.target.closest("button,input,select,textarea,a,label")) return;
   const ids = state.selectedQuestionIds.has(card.dataset.id) ? selectedQuestions().map((q) => q.id) : [card.dataset.id];
   questionMove = { pointerId: event.pointerId, card, ids, x: event.clientX, y: event.clientY, shiftKey: event.shiftKey, active: false, target: null };
-  els.questionGrid.setPointerCapture(event.pointerId);
+  try { els.questionGrid.setPointerCapture?.(event.pointerId); } catch {}
 }
 
 function moveQuestionPointer(event) {
