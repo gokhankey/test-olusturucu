@@ -10,14 +10,10 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: quality-\${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   static-checks:
-    name: Static integrity and syntax
-    runs-on: ubuntu-latest
+    name: Static integrity and browser regression
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

@@ -1,40 +1,53 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-const root = new URL("../../", import.meta.url);
+const rootDirectory = fileURLToPath(new URL("../../", import.meta.url));
 const port = Number(process.env.PORT || 4173);
 const host = "127.0.0.1";
-const baseUrl = \`http://\${host}:\${port}\`;
+const baseUrl = "http://" + host + ":" + port;
 const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error(\`Invalid PORT value: \${process.env.PORT}\`);
+  throw new Error("Invalid PORT value: " + process.env.PORT);
 }
 
 const server = spawn(
   python,
   ["-m", "http.server", String(port), "--bind", host],
-  { cwd: new URL(root).pathname, stdio: "ignore" },
+  { cwd: rootDirectory, stdio: "ignore" },
 );
+
+let launchError = null;
+server.on("error", (error) => {
+  launchError = error;
+});
 
 let browser;
 
 async function waitForServer() {
   const startedAt = Date.now();
+
   while (Date.now() - startedAt < 20_000) {
-    if (server.exitCode !== null) {
-      throw new Error(\`Local server exited with code \${server.exitCode}. Check the PYTHON executable.\`);
+    if (launchError) {
+      throw new Error("Could not start the local server: " + launchError.message);
     }
+    if (server.exitCode !== null) {
+      throw new Error("Local server exited with code " + server.exitCode + ". Check the PYTHON executable.");
+    }
+
     try {
-      const response = await fetch(\`\${baseUrl}/tests/browser/verification.html\`);
+      const response = await fetch(baseUrl + "/tests/browser/verification.html");
       if (response.ok) return;
     } catch {
       // The server may still be starting.
     }
+
     await delay(250);
   }
-  throw new Error(\`Local server did not become ready at \${baseUrl}\`);
+
+  throw new Error("Local server did not become ready at " + baseUrl);
 }
 
 try {
@@ -44,7 +57,7 @@ try {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
-  await page.goto(\`\${baseUrl}/tests/browser/verification.html\`, { waitUntil: "load" });
+  await page.goto(baseUrl + "/tests/browser/verification.html", { waitUntil: "load" });
   await page.locator("#run").click();
   await page.waitForFunction(
     () => {
@@ -65,11 +78,11 @@ try {
     throw new Error("Browser regression suite did not report completion.");
   }
   if (pageErrors.length) {
-    throw new Error(\`Uncaught browser errors: \${pageErrors.join("; ")}\`);
+    throw new Error("Uncaught browser errors: " + pageErrors.join("; "));
   }
 
   console.log("Chromium browser regression suite passed.");
 } finally {
   if (browser) await browser.close();
-  server.kill("SIGTERM");
+  if (server.pid) server.kill("SIGTERM");
 }
