@@ -43,5 +43,14 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Run browser regression suite
+      - name: Run browser regression suite and capture app screenshots
         run: node tests/browser/run.mjs
+
+      - name: Upload genuine app screenshots
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testmaker-screenshots-${{ github.run_number }}
+          path: artifacts/screenshots/*.png
+          if-no-files-found: error
+          retention-days: 30

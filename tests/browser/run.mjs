@@ -1,9 +1,11 @@
+import { mkdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const rootDirectory = fileURLToPath(new URL("../../", import.meta.url));
+const screenshotDirectory = fileURLToPath(new URL("../../artifacts/screenshots/", import.meta.url));
 const port = Number(process.env.PORT || 4173);
 const host = "127.0.0.1";
 const baseUrl = "http://" + host + ":" + port;
@@ -52,7 +54,28 @@ async function waitForServer() {
 
 try {
   await waitForServer();
+  await mkdir(screenshotDirectory, { recursive: true });
   browser = await chromium.launch({ headless: true });
+
+  // Capture genuine application views from the same build that is under test.
+  const appPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await appPage.goto(baseUrl + "/outputs/soru-sinav-atolyesi/index.html", { waitUntil: "networkidle" });
+  await appPage.locator(".brand strong").waitFor();
+  await appPage.screenshot({
+    path: screenshotDirectory + "testmaker-desktop.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+
+  await appPage.setViewportSize({ width: 390, height: 844 });
+  await delay(300);
+  await appPage.screenshot({
+    path: screenshotDirectory + "testmaker-mobile.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await appPage.close();
+
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -82,6 +105,7 @@ try {
   }
 
   console.log("Chromium browser regression suite passed.");
+  console.log("Application screenshots saved to artifacts/screenshots/.");
 } finally {
   if (browser) await browser.close();
   if (server.pid) server.kill("SIGTERM");
