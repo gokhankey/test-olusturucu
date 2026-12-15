@@ -107,6 +107,11 @@ Test belgeleri ve sentetik örnek dosyalar [tests/browser](tests/browser/) klas�
 │   └── workflows/
 ├── docs/
 │   └── screenshots/
+├── docs/
+│   ├── screenshots/
+│   └── GOOGLE_FORM_SETUP.md
+├── scripts/
+│   └── create-feedback-form.gs
 ├── outputs/
 │   └── soru-sinav-atolyesi/
 │       ├── app.js
@@ -124,6 +129,10 @@ Test belgeleri ve sentetik örnek dosyalar [tests/browser](tests/browser/) klas�
 ├── README.md
 └── SECURITY.md
 ~~~
+
+## Geri bildirim formu kurulumu
+
+Öğretmenlerden anonim geri bildirim toplamak için Google Form ve yanıt tablosu oluşturan Apps Script aracı [scripts/create-feedback-form.gs](scripts/create-feedback-form.gs) dosyasındadır. Kurulum adımları [Google Form kurulum rehberinde](docs/GOOGLE_FORM_SETUP.md) açıklanmıştır. Form bağlantısı oluşturulduktan sonra canlı uygulamadaki geri bildirim düğmesine bağlanabilir.
 
 ## GitHub depo tanıtımı
 
