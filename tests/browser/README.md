@@ -1,8 +1,27 @@
 # Browser Regression Checks
 
-These checks exercise the application in a real browser. They are separate from the lightweight static checks that run in GitHub Actions.
+These checks exercise the application in a real browser. They run automatically in GitHub Actions with Chromium and can also be run locally.
 
-## Run locally
+## Automated run
+
+Install the pinned Playwright version and Chromium:
+
+~~~bash
+npm install --no-save --no-package-lock playwright@1.66.0
+npx playwright install chromium
+~~~
+
+Run the regression test runner:
+
+~~~bash
+node tests/browser/run.mjs
+~~~
+
+The runner starts a local Python static server, opens the regression page in headless Chromium, presses **Run regression checks**, and exits with an error unless the page ends with **ALL CHECKS PASSED**.
+
+You can choose a different port with the PORT environment variable and a different Python executable with PYTHON.
+
+## Manual run
 
 Start a static server from the repository root:
 

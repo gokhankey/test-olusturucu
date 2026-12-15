@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: quality-${{ github.ref }}
+  group: quality-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,6 +36,16 @@ jobs:
         run: |
           node --check outputs/soru-sinav-atolyesi/app.js
           node --check tests/browser/verification.js
+          node --check tests/browser/run.mjs
 
       - name: Check static app integrity
         run: python tests/smoke_check.py
+
+      - name: Install Playwright
+        run: npm install --no-save --no-package-lock playwright@1.66.0
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser regression suite
+        run: node tests/browser/run.mjs

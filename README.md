@@ -38,10 +38,6 @@ Sınav hazırlarken soruları farklı PDF ve görsellerden tek tek alıp düzenl
 - İlk yüklemeden sonra önbelleğe alınan uygulama dosyalarıyla çevrimdışı açılma desteği
 - Kayıt ve taslakları aynı tarayıcıda saklama
 
-## Ekran görüntüleri ve tanıtım
-
-Uygulamayı incelemek için canlı demoyu açabilir veya kaynak kodu yerel olarak çalıştırabilirsiniz. Depoya henüz doğrulanmış ekran görüntüleri eklenmemiştir; yanlış veya eski ekran görüntüsü kullanmamak için burada temsili görsel yayımlanmamıştır.
-
 ## Hızlı başlangıç
 
 Proje statik dosyalardan oluşur; paket kurulumu veya derleme gerekmez.
@@ -65,7 +61,7 @@ Ana sayfa uygulama klasörüne yönlendirir. Doğrudan açmak için:
 http://localhost:4173/outputs/soru-sinav-atolyesi/
 ~~~
 
-> PDF.js, jsPDF, html2canvas ve Lucide tarayıcı dosyaları uygulamayla birlikte depoda bulunur. Sürümleri ve ilgili lisans metinleri [vendor/README.md](outputs/soru-sinav-atolyesi/vendor/README.md) dosyasında listelenmiştir.
+PDF.js, jsPDF, html2canvas ve Lucide tarayıcı dosyaları uygulamayla birlikte depoda bulunur. Sürümleri ve ilgili lisans metinleri [vendor/README.md](outputs/soru-sinav-atolyesi/vendor/README.md) dosyasında listelenmiştir.
 
 ## Veri ve gizlilik yaklaşımı
 
@@ -78,22 +74,33 @@ TestMaker'ın mevcut sürümünde uygulama sunucusu, kullanıcı hesabı veya bu
 
 ## Test ve kalite kontrolü
 
-### Otomatik kontroller
+### GitHub Actions
 
-Her push ve pull request'te GitHub Actions aşağıdaki kontrolleri çalıştırır:
+Her push ve pull request'te **Quality checks** iş akışı otomatik olarak:
 
-- Ana JavaScript dosyasının sözdizimi kontrolü
-- Tarayıcı regresyon dosyasının sözdizimi kontrolü
-- Uygulama HTML dosyasının yerel kaynakları
-- PWA manifestindeki ikonlar
-- Service Worker önbellek listesi
-- Üçüncü taraf kütüphane lisans dosyalarının varlığı
+- Ana JavaScript dosyasının ve tarayıcı testlerinin sözdizimini kontrol eder.
+- Uygulama HTML dosyasının yerel kaynaklarını doğrular.
+- PWA manifestindeki ikonların ve Service Worker önbellek girdilerinin varlığını denetler.
+- Üçüncü taraf kütüphanelerin lisans dosyalarını kontrol eder.
+- Chromium üzerinde tarayıcı regresyon testlerini çalıştırır.
 
-Bu kontroller statik paket bütünlüğünü denetler; gerçek tarayıcı etkileşim testlerinin yerine geçmez.
+[Quality checks sonuçlarını görüntüle](https://github.com/gokhankey/test-olusturucu/actions/workflows/quality.yml).
 
-### Tarayıcı regresyon testi
+### Tarayıcı regresyon testini yerelde çalıştırma
 
-Daha kapsamlı manuel tarayıcı testi için proje kökünde yerel sunucuyu çalıştırın:
+Playwright ve Chromium bir kez kurulduktan sonra:
+
+~~~bash
+npm install --no-save --no-package-lock playwright@1.66.0
+npx playwright install chromium
+node tests/browser/run.mjs
+~~~
+
+Test çalıştırıcısı yerel web sunucusunu kendisi başlatır ve mevcut regresyon sayfasını Chromium'da açar. Tüm kontroller başarılı olduğunda terminalde **ALL CHECKS PASSED** görünür.
+
+### Test sayfasını elle çalıştırma
+
+Uygulama testlerini sayfa üzerinde elle incelemek isterseniz proje kökünde:
 
 ~~~bash
 python -m http.server 4173
@@ -105,9 +112,9 @@ Ardından şu sayfayı açın:
 http://localhost:4173/tests/browser/verification.html
 ~~~
 
-**Run regression checks** düğmesine basın. Test paketi PDF/görsel kırpma, kırpma düzenleme, soru sıralama, bölüm numaralandırması, sayfa yerleşimi, filigran ve PDF dışa aktarma gibi akışları kontrol eder. Başarı sonunda **ALL CHECKS PASSED** mesajı görüntülenir.
+**Run regression checks** düğmesine basın. Test paketi PDF/görsel kırpma, kırpma düzenleme, soru sıralama, bölüm numaralandırması, sayfa yerleşimi, filigran ve PDF dışa aktarma gibi akışları kontrol eder.
 
-Test belgeleri ve örnek dosyalar [tests/browser](tests/browser/) klasöründedir. Bu testlerin kapsamı ve çalıştırılması için [test yönergelerine](tests/browser/README.md) bakın.
+Test belgeleri ve sentetik örnek dosyalar [tests/browser](tests/browser/) klasöründedir. Ayrıntılar için [test yönergelerine](tests/browser/README.md) bakın.
 
 ## Proje yapısı
 
@@ -179,9 +186,15 @@ The current version has no application backend, user accounts, or cloud database
 
 ### Testing
 
-Static checks run in GitHub Actions on pushes and pull requests. A separate browser regression suite can be run manually at:
+GitHub Actions runs static integrity checks and the browser regression suite in Chromium on pushes and pull requests.
 
-http://localhost:4173/tests/browser/verification.html
+To run the browser suite locally, install Playwright and Chromium, then run:
+
+~~~bash
+npm install --no-save --no-package-lock playwright@1.66.0
+npx playwright install chromium
+node tests/browser/run.mjs
+~~~
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [browser test instructions](tests/browser/README.md) for more information.
 

@@ -21,7 +21,7 @@ Open http://localhost:4173/ in a browser.
 
 ## Run checks
 
-Run the static packaging checks:
+Static checks:
 
 ~~~bash
 python tests/smoke_check.py
@@ -29,12 +29,17 @@ node --check outputs/soru-sinav-atolyesi/app.js
 node --check tests/browser/verification.js
 ~~~
 
-Run the browser regression suite manually:
+Run the automated Chromium regression suite:
 
-1. Start the local server from the repository root.
-2. Open http://localhost:4173/tests/browser/verification.html.
-3. Press **Run regression checks**.
-4. Confirm that the result ends with **ALL CHECKS PASSED**.
+~~~bash
+npm install --no-save --no-package-lock playwright@1.66.0
+npx playwright install chromium
+node tests/browser/run.mjs
+~~~
+
+The runner starts a local server and executes the existing browser regression page in Chromium. A successful run ends with **ALL CHECKS PASSED**.
+
+You can also inspect the browser test page manually by starting the static server and opening http://localhost:4173/tests/browser/verification.html. Press **Run regression checks**.
 
 The browser suite exercises PDF and image cropping, crop editing, question ordering, page layout, watermarks, and PDF export. Include the browser and operating system you used when reporting a browser-specific problem.
 
@@ -52,6 +57,7 @@ The browser suite exercises PDF and image cropping, crop editing, question order
 
 - Application: outputs/soru-sinav-atolyesi/
 - Browser regression suite: tests/browser/
+- Browser test runner: tests/browser/run.mjs
 - Static packaging checks: tests/smoke_check.py
 - GitHub Actions: .github/workflows/
 
