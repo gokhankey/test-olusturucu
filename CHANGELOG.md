@@ -4,6 +4,7 @@ Notable project changes are recorded here.
 
 ## Unreleased
 
+- Added the MIT License for the project.
 - Expanded project documentation in Turkish and English.
 - Documented the local-first data model and browser storage behavior.
 - Added contribution and security reporting guidance.
