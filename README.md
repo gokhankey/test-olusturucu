@@ -3,11 +3,11 @@
 ![Pages deployment](https://github.com/gokhankey/test-olusturucu/actions/workflows/pages.yml/badge.svg)
 ![Quality checks](https://github.com/gokhankey/test-olusturucu/actions/workflows/quality.yml/badge.svg)
 
-**Aren Academy TestMaker**, öğretmenlerin mevcut PDF ve görsellerinden soru seçerek yazılı kâğıdı, yaprak test ve deneme sınavı hazırlamasına yardımcı olan tarayıcı tabanlı bir araçtır.
+**Aren Academy TestMaker**, öğretmenlerin PDF ve görsellerinden soru seçerek yazılı kâğıdı, yaprak test ve deneme sınavı hazırlamasına yardımcı olan tarayıcı tabanlı bir araçtır.
 
 - **Canlı uygulama:** https://gokhankey.github.io/test-olusturucu/
 - **Kaynak kod:** https://github.com/gokhankey/test-olusturucu
-- **Dil:** Türkçe
+- **Lisans:** [MIT](LICENSE)
 - **Teknoloji:** HTML, CSS ve JavaScript; derleme adımı gerektirmez.
 
 ## Neden geliştirildi?
@@ -43,19 +43,15 @@ Sınav hazırlarken soruları farklı PDF ve görsellerden tek tek alıp düzenl
 Proje statik dosyalardan oluşur; paket kurulumu veya derleme gerekmez.
 
 1. Depoyu bilgisayarınıza indirin veya klonlayın.
-2. Proje kök dizininde bir yerel web sunucusu başlatın:
+2. Proje kök dizininde yerel web sunucusu başlatın:
 
 ~~~bash
 python -m http.server 4173
 ~~~
 
-3. Tarayıcıda şu adresi açın:
+3. Tarayıcıda http://localhost:4173/ adresini açın.
 
-~~~text
-http://localhost:4173/
-~~~
-
-Ana sayfa uygulama klasörüne yönlendirir. Doğrudan açmak için:
+Ana sayfa uygulama klasörüne yönlendirir. Uygulamayı doğrudan açmak için:
 
 ~~~text
 http://localhost:4173/outputs/soru-sinav-atolyesi/
@@ -74,21 +70,11 @@ TestMaker'ın mevcut sürümünde uygulama sunucusu, kullanıcı hesabı veya bu
 
 ## Test ve kalite kontrolü
 
-### GitHub Actions
-
-Her push ve pull request'te **Quality checks** iş akışı otomatik olarak:
-
-- Ana JavaScript dosyasının ve tarayıcı testlerinin sözdizimini kontrol eder.
-- Uygulama HTML dosyasının yerel kaynaklarını doğrular.
-- PWA manifestindeki ikonların ve Service Worker önbellek girdilerinin varlığını denetler.
-- Üçüncü taraf kütüphanelerin lisans dosyalarını kontrol eder.
-- Chromium üzerinde tarayıcı regresyon testlerini çalıştırır.
+Her push ve pull request'te GitHub Actions otomatik olarak JavaScript sözdizimini, yerel uygulama kaynaklarını, PWA dosyalarını ve üçüncü taraf lisans dosyalarını kontrol eder. Ardından Chromium üzerinde tarayıcı regresyon testlerini çalıştırır.
 
 [Quality checks sonuçlarını görüntüle](https://github.com/gokhankey/test-olusturucu/actions/workflows/quality.yml).
 
-### Tarayıcı regresyon testini yerelde çalıştırma
-
-Playwright ve Chromium bir kez kurulduktan sonra:
+Tarayıcı testini yerelde çalıştırmak için Playwright ve Chromium'u kurun:
 
 ~~~bash
 npm install --no-save --no-package-lock playwright@1.66.0
@@ -96,23 +82,7 @@ npx playwright install chromium
 node tests/browser/run.mjs
 ~~~
 
-Test çalıştırıcısı yerel web sunucusunu kendisi başlatır ve mevcut regresyon sayfasını Chromium'da açar. Tüm kontroller başarılı olduğunda terminalde **ALL CHECKS PASSED** görünür.
-
-### Test sayfasını elle çalıştırma
-
-Uygulama testlerini sayfa üzerinde elle incelemek isterseniz proje kökünde:
-
-~~~bash
-python -m http.server 4173
-~~~
-
-Ardından şu sayfayı açın:
-
-~~~text
-http://localhost:4173/tests/browser/verification.html
-~~~
-
-**Run regression checks** düğmesine basın. Test paketi PDF/görsel kırpma, kırpma düzenleme, soru sıralama, bölüm numaralandırması, sayfa yerleşimi, filigran ve PDF dışa aktarma gibi akışları kontrol eder.
+Tüm kontroller başarılı olduğunda terminalde **ALL CHECKS PASSED** görünür. Test sayfasını elle çalıştırmak için Python yerel sunucusunu başlattıktan sonra http://localhost:4173/tests/browser/verification.html adresini açın.
 
 Test belgeleri ve sentetik örnek dosyalar [tests/browser](tests/browser/) klasöründedir. Ayrıntılar için [test yönergelerine](tests/browser/README.md) bakın.
 
@@ -123,8 +93,6 @@ Test belgeleri ve sentetik örnek dosyalar [tests/browser](tests/browser/) klas�
 ├── .github/
 │   ├── ISSUE_TEMPLATE/
 │   └── workflows/
-│       ├── pages.yml
-│       └── quality.yml
 ├── outputs/
 │   └── soru-sinav-atolyesi/
 │       ├── app.js
@@ -136,18 +104,20 @@ Test belgeleri ve sentetik örnek dosyalar [tests/browser](tests/browser/) klas�
 ├── tests/
 │   ├── browser/
 │   └── smoke_check.py
+├── CHANGELOG.md
 ├── CONTRIBUTING.md
-├── SECURITY.md
-└── README.md
+├── LICENSE
+├── README.md
+└── SECURITY.md
 ~~~
 
 ## Katkıda bulunma
 
 Hata bildirimi, özellik önerisi veya kod katkısı memnuniyetle karşılanır. Önce [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun; ardından GitHub Issues veya pull request kullanın. Öğrenci verisi, kişisel bilgi veya gerçek sınav dokümanı içeren dosyaları herkese açık issue ya da pull request'lere eklemeyin.
 
-## Lisans durumu
+## Lisans
 
-Bu depoda henüz proje geneli için bir açık kaynak lisansı seçilmemiştir. Depodaki kodun herkese açık olması, tek başına başkalarına kodu kullanma, değiştirme veya dağıtma izni vermez. Proje sahibi lisans tercihini belirledikten sonra kök dizine LICENSE dosyası eklenecektir.
+Bu proje [MIT Lisansı](LICENSE) altında yayımlanmıştır. Telif hakkı © 2026 Gokhan Key.
 
 Uygulamayla birlikte dağıtılan üçüncü taraf kütüphaneler kendi lisanslarına tabidir; ilgili lisans metinleri vendor klasöründedir.
 
@@ -200,4 +170,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [browser
 
 ### License
 
-A project-wide open-source license has not yet been selected. Public visibility does not itself grant permission to reuse, modify, or redistribute this project's code. Third-party libraries retain their own licenses, which are included in the vendor directory.
+This project is distributed under the [MIT License](LICENSE). Copyright (c) 2026 Gokhan Key. Third-party libraries retain their own licenses, which are included in the vendor directory.
