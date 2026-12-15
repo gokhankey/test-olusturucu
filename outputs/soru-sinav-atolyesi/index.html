@@ -10,7 +10,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./aren-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./aren-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261215-feedback" />
+    <link rel="stylesheet" href="./styles.css?v=20261216-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -35,13 +35,15 @@
           </button>
         </nav>
 
-        <div class="account">
+        <div class="account-actions">
           <a class="feedback-link" href="https://docs.google.com/forms/d/e/1FAIpQLSeoLApO3249YqNCGbDZki9_n2WVSh3_Axt1mPJTjaFW5gY3mg/viewform" target="_blank" rel="noopener noreferrer" aria-label="Geri bildirim formunu yeni sekmede aç">
             <i data-lucide="message-square-text"></i>
             <span>Geri Bildirim Gönder</span>
           </a>
-          <span class="account-pill"><i data-lucide="shield-check"></i> Yerel çalışma alanı</span>
+          <a id="inviteMembersLink" class="logout-link" target="_blank" rel="noopener noreferrer" aria-label="Üye davet et" title="Üye davet et (Netlify)" hidden><i data-lucide="user-plus"></i></a>
+          <a id="logoutLink" class="logout-link" href="/?logout=1" aria-label="Çıkış yap" title="Çıkış yap" hidden><i data-lucide="log-out"></i></a>
         </div>
+
       </header>
 
       <main class="workspace">
@@ -83,6 +85,19 @@
                 <option value="2">2 Gruplu (A - B)</option>
                 <option value="4">4 Gruplu (A - B - C - D)</option>
               </select>
+            </div>
+            <div id="paperLayoutField" class="paper-layout-field">
+              <label for="pageLayout">Sayfa düzenini seç</label>
+              <div class="paper-layout-control">
+                <select id="pageLayout">
+                  <option value="classic">Klasik</option>
+                  <option value="academic">Akademik</option>
+                  <option value="ribbon">Başlık şeridi</option>
+                  <option value="form">Sınav formu</option>
+                  <option value="minimal">Sade</option>
+                </select>
+                <button id="layoutPreviewToggle" type="button" aria-label="Sayfa düzenlerini önizle" aria-expanded="false" aria-controls="layoutPreviewPopover" title="Sayfa düzenlerini önizle"><i data-lucide="eye"></i></button>
+              </div>
             </div>
             <label class="check-row">
               <input id="questionGapToggle" type="checkbox" />
@@ -184,6 +199,18 @@
         </aside>
 
         <section class="work-area" aria-label="Soru çalışma alanı">
+          <div id="questionSelectionBar" class="question-selection-bar hidden">
+            <button id="selectionModeBtn" type="button" aria-pressed="false"><i data-lucide="list-checks"></i>Soruları seç</button>
+            <div id="questionSelectionTools" class="question-selection-tools hidden">
+              <label class="select-all-questions"><input id="selectAllQuestions" type="checkbox" />Tümünü seç</label>
+              <span id="selectedQuestionCount" aria-live="polite">0 seçili</span>
+              <button id="expandSelectedBtn" type="button" title="Seçili soruları genişlet" aria-label="Seçili soruları genişlet"><i data-lucide="move-horizontal"></i></button>
+              <button id="collapseSelectedBtn" type="button" title="Seçili soruları normal genişliğe getir" aria-label="Seçili soruları normal genişliğe getir"><i data-lucide="minimize-2"></i></button>
+              <button id="heightSelectedBtn" type="button" title="Seçili soruların yüksekliği" aria-label="Seçili soruların yüksekliği"><i data-lucide="move-vertical"></i></button>
+              <button id="moveSelectedBtn" type="button" title="Seçili soruları taşı" aria-label="Seçili soruları taşı"><i data-lucide="arrow-right-left"></i></button>
+              <button id="clearSelectionBtn" type="button" title="Seçimi temizle" aria-label="Seçimi temizle"><i data-lucide="x"></i></button>
+            </div>
+          </div>
           <div id="questionGrid" class="question-grid"></div>
           <div id="emptyState" class="drop-state">
             <i data-lucide="download"></i>
@@ -236,9 +263,13 @@
           <div class="crop-modes" aria-label="Kırpma modu">
             <button type="button" data-crop-mode="select" class="active" aria-pressed="true" title="Alan seç"><i data-lucide="scan"></i></button>
             <button type="button" data-crop-mode="pan" aria-pressed="false" title="Belgeyi kaydır"><i data-lucide="hand"></i></button>
-            <button type="button" data-crop-mode="erase" aria-pressed="false" title="Seçili alanda silgi kullan"><i data-lucide="eraser"></i></button>
+            <button id="eraseCropModeBtn" type="button" data-crop-mode="erase" aria-pressed="false" title="Seçili alanda silgi kullan" hidden><i data-lucide="eraser"></i></button>
+            <button id="penCropModeBtn" type="button" data-crop-mode="pen" aria-pressed="false" title="Seçili alanda kalem kullan" hidden><i data-lucide="pencil"></i></button>
+            <button id="textCropModeBtn" type="button" data-crop-mode="text" aria-pressed="false" title="Seçili alana metin ekle" hidden><i data-lucide="type"></i></button>
           </div>
           <select id="pdfSelect"></select>
+          <button id="deletePdfBtn" class="pdf-delete" type="button" title="Seçili dosyayı sil" aria-label="Seçili dosyayı sil"><i data-lucide="trash-2"></i></button>
+          <button id="deleteAllPdfsBtn" class="pdf-delete pdf-delete-all" type="button" title="Kırpma aracındaki tüm dosyaları sil" aria-label="Hepsini sil"><i data-lucide="trash-2"></i><span>Hepsini sil</span></button>
           <label class="pdf-add" title="PDF ekle">
             <i data-lucide="file-plus"></i>
             <input id="pdfModalInput" type="file" accept="application/pdf,image/*" multiple />
@@ -246,17 +277,20 @@
           <button id="closePdfBtn" class="close-button" type="button" title="Kapat"><i data-lucide="x"></i></button>
         </header>
         <div id="pdfViewer" class="pdf-viewer">
-          <div id="eraserControls" class="eraser-controls hidden" aria-label="Silgi ayarları">
-            <i data-lucide="eraser"></i>
-            <label>Boyut <input id="eraserSize" type="range" min="8" max="72" step="2" value="28" /></label>
-            <button id="undoEraseBtn" type="button" title="Son silmeyi geri al" aria-label="Son silmeyi geri al"><i data-lucide="undo-2"></i></button>
-            <button id="clearEraseBtn" type="button" title="Tüm silmeleri geri al" aria-label="Tüm silmeleri geri al"><i data-lucide="rotate-ccw"></i></button>
+          <div id="cropEditControls" class="crop-edit-controls hidden" aria-label="Görsel düzenleme ayarları">
+            <span id="cropToolLabel">Silgi</span>
+            <label class="crop-tool-size">Boyut <span class="crop-range"><input id="cropToolSize" type="range" min="1" max="72" step="1" value="12" aria-label="Araç boyutu" /></span></label>
+            <input id="cropToolSizeValue" class="crop-tool-size-value" type="number" min="1" max="72" step="1" value="12" aria-label="Araç boyutu sayısal değer" />
+            <label id="cropToolColorWrap" class="crop-tool-color hidden">Renk <input id="cropToolColor" type="color" value="#17283b" aria-label="Kalem ve metin rengi" /></label>
+            <button id="undoCropEditBtn" type="button" title="Son işlemi geri al" aria-label="Son işlemi geri al"><i data-lucide="undo-2"></i></button>
+            <button id="clearCropEditsBtn" type="button" title="Tüm görsel düzenlemelerini temizle" aria-label="Tüm görsel düzenlemelerini temizle"><i data-lucide="rotate-ccw"></i></button>
           </div>
           <div id="pdfCanvasWrap" class="pdf-canvas-wrap">
             <canvas id="pdfCanvas"></canvas>
             <div id="pdfOverlayLayer" class="pdf-overlay-layer"></div>
             <div id="selectionBox" class="selection-box hidden">
-              <canvas id="eraserPreview" aria-hidden="true"></canvas>
+              <canvas id="cropEditPreview" aria-hidden="true"></canvas>
+              <div id="cropTextBoxes" class="crop-text-boxes"></div>
               <span data-resize="nw"></span><span data-resize="n"></span><span data-resize="ne"></span>
               <span data-resize="e"></span><span data-resize="se"></span><span data-resize="s"></span>
               <span data-resize="sw"></span><span data-resize="w"></span>
@@ -278,6 +312,11 @@
           <button id="prevPdfPageBtn" type="button">Önce</button>
           <button id="nextPdfPageBtn" type="button">Sonra</button>
           <label>Sayfa:<select id="pdfPageSelect"></select></label>
+          <div class="pdf-zoom-controls" aria-label="Belge yakınlaştırma">
+            <button id="pdfZoomOutBtn" type="button" title="Uzaklaştır" aria-label="Uzaklaştır"><i data-lucide="minus"></i></button>
+            <output id="pdfZoomValue" aria-live="off">100%</output>
+            <button id="pdfZoomInBtn" type="button" title="Yakınlaştır" aria-label="Yakınlaştır"><i data-lucide="plus"></i></button>
+          </div>
           <span id="pdfQuestionTotal">Toplam Soru: 0</span>
           <button id="uploadPdfQuestionsBtn" class="upload-button" type="button">
             <i data-lucide="cloud-upload"></i>
@@ -317,6 +356,40 @@
         <div class="dialog-actions">
           <button id="gapOkBtn" class="primary-action small" type="button">TAMAM</button>
           <button id="gapCancelBtn" class="soft-action small" type="button">İPTAL</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="questionHeightModal" class="overlay hidden" aria-hidden="true">
+      <div class="dialog question-height-dialog">
+        <header>Soru yüksekliği <button data-close-modal type="button" title="Kapat" aria-label="Kapat"><i data-lucide="x"></i></button></header>
+        <div class="dialog-body">
+          <div id="questionHeightTarget"></div>
+          <div class="question-height-controls">
+            <label for="questionHeightRange">Yükseklik</label>
+            <input id="questionHeightRange" type="range" min="25" max="200" step="1" value="100" />
+            <input id="questionHeightValue" type="number" min="25" max="200" step="1" value="100" aria-label="Yükseklik yüzdesi" /><span>%</span>
+            <button id="resetQuestionHeightBtn" type="button" title="Orijinal yükseklik" aria-label="Orijinal yükseklik"><i data-lucide="rotate-ccw"></i></button>
+          </div>
+          <div class="question-height-preview"><div id="questionHeightPreviewBox"><div id="questionHeightPreviewContent"></div></div></div>
+        </div>
+        <div class="dialog-actions">
+          <button id="applyQuestionHeightBtn" class="primary-action small" type="button">Uygula</button>
+          <button data-close-modal class="soft-action small" type="button">İptal</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="moveQuestionsModal" class="overlay hidden" aria-hidden="true">
+      <div class="dialog">
+        <header>Seçili soruları taşı</header>
+        <div class="dialog-body question-move-fields">
+          <label>Hedef soru<select id="moveQuestionsTarget"></select></label>
+          <label>Konum<select id="moveQuestionsPosition"><option value="before">Öncesine</option><option value="after">Sonrasına</option></select></label>
+        </div>
+        <div class="dialog-actions">
+          <button id="applyMoveQuestionsBtn" class="primary-action small" type="button">Taşı</button>
+          <button data-close-modal class="soft-action small" type="button">İptal</button>
         </div>
       </div>
     </div>
@@ -550,6 +623,26 @@
       </div>
     </div>
 
+    <div id="layoutPreviewPopover" class="layout-preview-popover hidden" role="group" aria-label="Sayfa düzeni önizlemeleri">
+      <div class="layout-preview-grid">
+        <button class="layout-preview-choice" type="button" data-preview-layout="classic" aria-label="Klasik düzenini seç">
+          <span class="layout-preview-sheet preview-classic"><span class="preview-school">AREN ACADEMY</span><span class="preview-title">MATEMATİK</span><span class="preview-meta"></span><span class="preview-lines"></span><span class="preview-footer"></span></span><span>Klasik</span>
+        </button>
+        <button class="layout-preview-choice" type="button" data-preview-layout="academic" aria-label="Akademik düzenini seç">
+          <span class="layout-preview-sheet preview-academic"><img src="./aren-logo-navy.png" alt="" /><span class="preview-school">AREN ACADEMY</span><span class="preview-title">MATEMATİK</span><span class="preview-meta"></span><span class="preview-lines"></span><span class="preview-footer"></span></span><span>Akademik</span>
+        </button>
+        <button class="layout-preview-choice" type="button" data-preview-layout="ribbon" aria-label="Başlık şeridi düzenini seç">
+          <span class="layout-preview-sheet preview-ribbon"><img src="./aren-logo-navy.png" alt="" /><span class="preview-school">AREN ACADEMY</span><span class="preview-title">MATEMATİK</span><span class="preview-meta"></span><span class="preview-lines"></span><span class="preview-footer"></span></span><span>Başlık şeridi</span>
+        </button>
+        <button class="layout-preview-choice" type="button" data-preview-layout="form" aria-label="Sınav formu düzenini seç">
+          <span class="layout-preview-sheet preview-form"><img src="./aren-logo-navy.png" alt="" /><span class="preview-school">AREN ACADEMY</span><span class="preview-title">MATEMATİK</span><span class="preview-identity"></span><span class="preview-meta"></span><span class="preview-lines"></span><span class="preview-footer"></span></span><span>Sınav formu</span>
+        </button>
+        <button class="layout-preview-choice" type="button" data-preview-layout="minimal" aria-label="Sade düzenini seç">
+          <span class="layout-preview-sheet preview-minimal"><img src="./aren-logo-navy.png" alt="" /><span class="preview-school">AREN ACADEMY</span><span class="preview-title">MATEMATİK</span><span class="preview-meta"></span><span class="preview-lines"></span><span class="preview-footer"></span></span><span>Sade</span>
+        </button>
+      </div>
+    </div>
+
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
     <div id="cropSettingsModal" class="overlay hidden" aria-hidden="true">
@@ -559,17 +652,56 @@
           <label>Yakınlaştırma <select id="cropZoom" aria-label="Kırpma yakınlaştırması">
             <option value="fit">Genişliğe sığdır</option><option value="1">%100</option>
             <option value="1.35">%135</option><option value="1.75">%175</option><option value="2">%200</option>
+            <option value="custom" disabled>Özel yakınlaştırma</option>
           </select></label>
           <label class="check-row"><input id="cropTrim" type="checkbox" checked />Beyaz kenarları otomatik temizle</label>
         </div>
         <div class="dialog-actions"><button id="cropSettingsOkBtn" class="primary-action small" type="button">TAMAM</button><button data-close-modal class="soft-action small" type="button">İPTAL</button></div>
       </div>
     </div>
+    <div id="cropTextModal" class="overlay hidden" aria-hidden="true">
+      <div class="dialog crop-text-dialog" role="dialog" aria-modal="true" aria-labelledby="cropTextTitle">
+        <header id="cropTextTitle">METİN EKLE</header>
+        <div class="dialog-body"><label for="cropTextValue">Metin</label><textarea id="cropTextValue" rows="4" maxlength="500"></textarea></div>
+        <div class="dialog-actions"><button id="addCropTextBtn" class="primary-action small" type="button">EKLE</button><button data-close-modal class="soft-action small" type="button">İPTAL</button></div>
+      </div>
+    </div>
+    <div id="questionImageModal" class="overlay hidden" aria-hidden="true">
+      <div class="question-image-dialog" role="dialog" aria-modal="true" aria-label="Soru görselini düzenle">
+        <header class="question-image-header">
+          <strong>Soru görselini düzenle</strong>
+          <div class="question-image-modes" aria-label="Düzenleme aracı">
+            <button type="button" data-image-mode="erase" title="Silgi" aria-label="Silgi"><i data-lucide="eraser"></i></button>
+            <button type="button" data-image-mode="pen" title="Kalem" aria-label="Kalem"><i data-lucide="pencil"></i></button>
+            <button type="button" data-image-mode="text" title="Metin ekle" aria-label="Metin ekle"><i data-lucide="type"></i></button>
+          </div>
+          <button id="closeQuestionImageBtn" type="button" title="Kapat" aria-label="Kapat"><i data-lucide="x"></i></button>
+        </header>
+        <div class="question-image-toolbar">
+          <label>Boyut <input id="questionImageSize" type="range" min="1" max="72" value="12" aria-label="Araç boyutu" /></label>
+          <output id="questionImageSizeValue">12</output>
+          <label id="questionImageColorWrap">Renk <input id="questionImageColor" type="color" value="#17283b" aria-label="Kalem ve metin rengi" /></label>
+          <button id="undoQuestionImageBtn" type="button" title="Son işlemi geri al" aria-label="Son işlemi geri al"><i data-lucide="undo-2"></i></button>
+          <button id="clearQuestionImageBtn" type="button" title="Düzenlemeleri temizle" aria-label="Düzenlemeleri temizle"><i data-lucide="rotate-ccw"></i></button>
+        </div>
+        <div class="question-image-stage"><canvas id="questionImageCanvas" aria-label="Düzenlenen soru görseli"></canvas></div>
+        <div id="questionImageTextPanel" class="question-image-text-panel hidden">
+          <label for="questionImageText">Metin</label>
+          <textarea id="questionImageText" rows="2" maxlength="500"></textarea>
+          <button id="addQuestionImageTextBtn" type="button" class="primary-action small">Ekle</button>
+          <button id="cancelQuestionImageTextBtn" type="button" class="soft-action small">İptal</button>
+        </div>
+        <footer class="question-image-footer">
+          <button id="cancelQuestionImageBtn" type="button" class="soft-action small">İptal</button>
+          <button id="saveQuestionImageBtn" type="button" class="primary-action small">Kaydet</button>
+        </footer>
+      </div>
+    </div>
     <script src="./vendor/pdf.min.js"></script>
     <script src="./vendor/lucide.min.js"></script>
     <script src="./vendor/html2canvas.min.js"></script>
     <script src="./vendor/jspdf.umd.min.js"></script>
-    <script src="./app.js?v=20260924-1"></script>
+    <script src="./app.js?v=20261216-1"></script>
     <script>
       if ("serviceWorker" in navigator && window.isSecureContext) {
         window.addEventListener("load", () => {

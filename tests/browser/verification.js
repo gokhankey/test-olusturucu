@@ -6,6 +6,45 @@ function check(value, label) {
   result.textContent = output.join("\n");
   if (!value) throw new Error(label);
 }
+async function waitForImageEditor(w) {
+  const started = Date.now();
+  while (!w.eval('state.imageEditor') && Date.now() - started < 3000) await new Promise(resolve => setTimeout(resolve, 25));
+}
+async function pdfDividerLabelIsVertical(w, paper) {
+  const bounds = paper.getBoundingClientRect();
+  const label = paper.querySelector(".paper-divider-label").getBoundingClientRect();
+  if (label.height <= label.width) return false;
+  const { pdfBytes } = await w.createDocumentPdfFile();
+  const pdf = await w.pdfjsLib.getDocument({ data: pdfBytes }).promise;
+  try {
+    const page = await pdf.getPage(1);
+    const viewport = page.getViewport({ scale: 2 });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    const context = canvas.getContext("2d");
+    await page.render({ canvasContext: context, viewport }).promise;
+    const x = Math.floor((label.left - bounds.left) * viewport.width / bounds.width);
+    const y = Math.floor((label.top - bounds.top) * viewport.height / bounds.height);
+    const width = Math.ceil(label.width * viewport.width / bounds.width);
+    const height = Math.ceil(label.height * viewport.height / bounds.height);
+    const { data } = context.getImageData(x, y, width, height);
+    let inkRows = 0;
+    for (let row = 0; row < height; row++) {
+      for (let col = 0; col < width; col++) {
+        const i = (row * width + col) * 4;
+        // Count dark label ink, not the lighter divider line.
+        if (data[i] < 105 && data[i + 1] < 130 && data[i + 2] < 160) {
+          inkRows++;
+          break;
+        }
+      }
+    }
+    return inkRows > height / 2;
+  } finally {
+    await pdf.destroy();
+  }
+}
 document.querySelector("#run").onclick = async () => {
   const w = frame.contentWindow;
   const d = w.document;
@@ -14,6 +53,21 @@ document.querySelector("#run").onclick = async () => {
   try {
     check(typeof w.html2canvas === "function" && !!w.jspdf, "Local PDF dependencies");
     check(d.title==="Aren Academy TestMaker" && d.querySelector(".brand strong")?.textContent.trim()==="Aren Academy TestMaker" && d.querySelector(".brand-logo")?.getAttribute("src")==="./aren-logo-white.png", "Aren Academy branding and logo");
+    const layoutField=d.querySelector("#paperLayoutField");
+    const layoutPopover=d.querySelector("#layoutPreviewPopover");
+    layoutField.dispatchEvent(new w.PointerEvent("pointerenter",{pointerType:"mouse"}));
+    check(layoutPopover.classList.contains("hidden"),"Layout field hover does not open previews");
+    d.querySelector('#layoutPreviewToggle').dispatchEvent(new w.PointerEvent("pointerenter",{pointerType:"mouse"}));
+    check(!layoutPopover.classList.contains("hidden") && layoutPopover.querySelectorAll("[data-preview-layout]").length===5,"Eye hover reveals all five layout previews");
+    check(layoutPopover.querySelector('[data-preview-layout="classic"]').getAttribute("aria-pressed")==="true","Current layout is highlighted in preview");
+    layoutPopover.querySelector('[data-preview-layout="form"]').click();
+    check(d.querySelector("#pageLayout").value==="form" && layoutPopover.classList.contains("hidden"),"Preview choice selects and closes layout gallery");
+    d.querySelector("#layoutPreviewToggle").click();
+    check(!layoutPopover.classList.contains("hidden") && d.querySelector("#layoutPreviewToggle").getAttribute("aria-expanded")==="true","Preview button opens gallery for touch and keyboard");
+    d.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+    check(layoutPopover.classList.contains("hidden"),"Escape closes layout gallery");
+    d.querySelector("#pageLayout").value="classic";
+    check(!d.querySelector(".account-pill") && !d.querySelector(".topbar")?.textContent.includes("Yerel çalışma alanı"), "Unused workspace badge is removed");
     const advancedButton=d.querySelector("#advancedToggleBtn");
     advancedButton.click();
     check(advancedButton.classList.contains("active") && advancedButton.getAttribute("aria-pressed")==="true" && !d.querySelector("#advancedPanel").classList.contains("hidden") && !d.querySelector(".mode-tab.active"),"Advanced settings has its own active state");
@@ -28,29 +82,234 @@ document.querySelector("#run").onclick = async () => {
     const eraseCanvas=d.createElement("canvas");
     eraseCanvas.width=eraseCanvas.height=100;
     eraseCanvas.getContext("2d").fillRect(0,0,100,100);
-    w.applyErasureStrokes(eraseCanvas,[{size:.2,points:[{x:.3,y:.5},{x:.7,y:.5}]}]);
+    w.applyCropEdits(eraseCanvas,[{type:"erase",size:.2,points:[{x:.3,y:.5},{x:.7,y:.5}]}]);
     const erasedPixel=eraseCanvas.getContext("2d").getImageData(50,50,1,1).data;
     const keptPixel=eraseCanvas.getContext("2d").getImageData(5,5,1,1).data;
     check(erasedPixel[0]===255 && keptPixel[0]===0,"Eraser removes only the painted part of a crop");
+    w.applyCropEdits(eraseCanvas,[
+      {type:"pen",size:.04,color:"#ff0000",points:[{x:.3,y:.5},{x:.7,y:.5}]},
+      {type:"text",text:"A",x:.1,y:.1,size:.18,color:"#00aa00"},
+    ]);
+    const drawnPixel=eraseCanvas.getContext("2d").getImageData(50,50,1,1).data;
+    const textPixel=eraseCanvas.getContext("2d").getImageData(12,12,20,20).data;
+    check(drawnPixel[0]===255 && drawnPixel[1]===0 && textPixel.some((value,index)=>index%4===1 && value>0),"Pen and text are applied after the eraser");
+    const layeredCanvas=d.createElement("canvas");
+    layeredCanvas.width=layeredCanvas.height=100;
+    w.applyCropEdits(layeredCanvas,[
+      {type:"text",text:"A",x:.1,y:.1,size:.25,color:"#00aa00"},
+      {type:"erase",size:.45,points:[{x:.2,y:.2}]},
+    ]);
+    const layeredPixels=layeredCanvas.getContext("2d").getImageData(8,8,35,35).data;
+    check(layeredPixels.some((value,index)=>index%4===1 && value>100 && layeredPixels[index-1]===0),"Moved text stays above eraser strokes regardless of edit order");
     const blob = await (await fetch("./crop-fixture.png")).blob();
+    const sourceCountBefore=s.pdfs.length;
     await w.handleCropSourceFiles([new w.File([blob], "fixture.png", {type:"image/png"})]);
-    check(s.pdfs.length === 1 && s.questions.length === 0, "Image opens in crop tool, not as an entire question");
+    const imageSourceId=s.currentPdfId;
+    check(s.pdfs.length === sourceCountBefore+1 && s.questions.length === 0, "Image opens in crop tool, not as an entire question");
+    check((await w.readStoredCropSources()).some(item=>item.id===imageSourceId && item.name==="fixture.png"),"Crop source is saved in browser storage");
+    s.pdfs=[];
+    s.currentPdfId=null;
+    await w.restoreCropSources();
+    check(s.pdfs.length===sourceCountBefore+1 && s.pdfs.some(item=>item.id===imageSourceId && item.image),"Crop source opens again from browser storage");
+    s.currentPdfId=imageSourceId;
+    await w.renderPdfPage();
+    check(d.querySelector("#eraseCropModeBtn").hidden && d.querySelector("#penCropModeBtn").hidden && d.querySelector("#textCropModeBtn").hidden && d.querySelector("#cropToolSize").min==="1", "Image tools stay hidden until a crop is edited");
     const canvas = d.querySelector("#pdfCanvas");
     let rect = canvas.getBoundingClientRect();
     const point = w.clientToCanvasPoint({clientX:rect.left+rect.width*.25,clientY:rect.top+rect.height*.3});
     check(Math.abs(point.x/canvas.width-.25)<.001 && Math.abs(point.y/canvas.height-.3)<.001, "Crop coordinate mapping at fitted width");
     s.selection = {startX:canvas.width*.05,startY:canvas.height*.09,endX:canvas.width*.75,endY:canvas.height*.3};
-    s.eraseStrokes=[{size:.04,points:[{x:.1,y:.1},{x:.18,y:.1}]}];
+    s.cropEdits=[{type:"erase",size:.04,points:[{x:.1,y:.1},{x:.18,y:.1}]}];
     w.confirmPdfCrop();
-    check(s.questions.length===1 && s.questions[0].erasureStrokes.length===1 && !s.questions[0].loaded && d.querySelectorAll(".question-card").length===0, "Pending crop keeps eraser edits and waits for Upload");
+    check(s.questions.length===1 && s.questions[0].cropEdits.length===1 && !s.questions[0].loaded && d.querySelectorAll(".question-card").length===0, "Pending crop keeps image edits and waits for Upload");
     const id = s.questions[0].id;
     w.editPdfCrop(id);
+    check(!d.querySelector("#eraseCropModeBtn").hidden && !d.querySelector("#penCropModeBtn").hidden && !d.querySelector("#textCropModeBtn").hidden, "Editing a crop reveals image tools");
+    w.setCropMode("erase");
+    w.setCropToolSize(1);
+    check(s.cropToolSizes.erase===1 && d.querySelector("#cropToolSizeValue").value==="1" && d.querySelector(".crop-range").style.getPropertyValue("--crop-progress")==="0%", "Eraser reaches the visible left endpoint");
+    w.setCropToolSize(72);
+    check(s.cropToolSizes.erase===72 && d.querySelector("#cropToolSize").value==="72" && d.querySelector(".crop-range").style.getPropertyValue("--crop-progress")==="100%", "Eraser reaches the visible right endpoint");
+    const sizeSlider=d.querySelector("#cropToolSize");
+    sizeSlider.value="1";
+    sizeSlider.dispatchEvent(new w.Event("input",{bubbles:true}));
+    check(s.cropToolSizes.erase===1 && d.querySelector("#cropToolSizeValue").value==="1", "Native slider and numeric size stay in sync");
+    w.setCropMode("pen");
+    const editWrap=d.querySelector("#pdfCanvasWrap");
+    const editSelection=d.querySelector("#selectionBox");
+    const editRect=editSelection.getBoundingClientRect();
+    const captureBefore=editWrap.setPointerCapture;
+    editWrap.setPointerCapture=()=>{};
+    try {
+      const drawingEvent={pointerId:405,pointerType:"mouse",button:0,target:editSelection,clientX:editRect.left+30,clientY:editRect.top+30,preventDefault(){}};
+      w.startPdfSelection(drawingEvent);
+      w.movePdfSelection({...drawingEvent,clientX:editRect.left+60});
+      w.finishPdfSelection({...drawingEvent,type:"pointerup"});
+      check(s.cropEdits.at(-1)?.type==="pen" && s.cropEdits.at(-1)?.points.length>1,"Pen draws within the selected crop");
+    } finally { editWrap.setPointerCapture=captureBefore; }
+    w.setCropMode("text");
+    s.pendingCropTextPoint={x:.2,y:.2};
+    d.querySelector("#cropTextValue").value="Deneme";
+    w.addCropText();
+    check(s.cropEdits.at(-1)?.type==="text" && s.cropEdits.at(-1)?.text==="Deneme", "Text is added at the selected point");
+    const movedText=s.cropEdits.at(-1);
+    let visibleTextBox=d.querySelector(".crop-text-box.selected");
+    check(!!visibleTextBox && w.getComputedStyle(visibleTextBox).cursor==="move" && visibleTextBox.querySelectorAll("[data-text-resize]").length===8 && visibleTextBox.querySelector("[data-text-resize]").getBoundingClientRect().width<=8,"Text shows a move cursor and compact resize grips");
+    const textWrap=d.querySelector("#pdfCanvasWrap");
+    const textSelection=d.querySelector("#selectionBox");
+    const textRect=textSelection.getBoundingClientRect();
+    const textCapture=textWrap.setPointerCapture;
+    textWrap.setPointerCapture=()=>{};
+    try {
+      const drag={pointerId:406,pointerType:"mouse",button:0,target:textSelection,clientX:textRect.left+textRect.width*.2+5,clientY:textRect.top+textRect.height*.2+5,preventDefault(){}};
+      w.startPdfSelection(drag);
+      w.movePdfSelection({...drag,clientX:drag.clientX+35,clientY:drag.clientY+18});
+      w.finishPdfSelection({...drag,type:"pointerup"});
+      check(movedText.x>.2 && movedText.y>.2 && d.querySelector("#cropTextModal").classList.contains("hidden"),"Existing text can be dragged without opening a new text dialog");
+      visibleTextBox=d.querySelector(".crop-text-box.selected");
+      const beforeResize=w.layoutCropText(d.querySelector("#cropEditPreview").getContext("2d"),movedText,d.querySelector("#cropEditPreview").width,d.querySelector("#cropEditPreview").height);
+      const grip=visibleTextBox.querySelector('[data-text-resize="se"]');
+      const gripRect=grip.getBoundingClientRect();
+      const resize={pointerId:407,pointerType:"mouse",button:0,target:grip,clientX:gripRect.left+gripRect.width/2,clientY:gripRect.top+gripRect.height/2,preventDefault(){}};
+      w.startPdfSelection(resize);
+      w.movePdfSelection({...resize,clientX:resize.clientX+35,clientY:resize.clientY+20});
+      w.finishPdfSelection({...resize,type:"pointerup"});
+      const afterResize=w.layoutCropText(d.querySelector("#cropEditPreview").getContext("2d"),movedText,d.querySelector("#cropEditPreview").width,d.querySelector("#cropEditPreview").height);
+      check(afterResize.width>beforeResize.width && afterResize.height>beforeResize.height && movedText.scaleX>1 && movedText.scaleY>1,"Corner grip scales text and its box together");
+      const startX=movedText.x;
+      const west=d.querySelector('.crop-text-box.selected [data-text-resize="w"]');
+      const westRect=west.getBoundingClientRect();
+      const westDrag={pointerId:408,pointerType:"mouse",button:0,target:west,clientX:westRect.left+westRect.width/2,clientY:westRect.top+westRect.height/2,preventDefault(){}};
+      w.startPdfSelection(westDrag);
+      w.movePdfSelection({...westDrag,clientX:westDrag.clientX-15});
+      w.finishPdfSelection({...westDrag,type:"pointerup"});
+      check(movedText.x<startX && movedText.scaleX>1,"Left grip expands text and keeps the opposite edge anchored");
+      const startY=movedText.y;
+      const north=d.querySelector('.crop-text-box.selected [data-text-resize="n"]');
+      const northRect=north.getBoundingClientRect();
+      const northDrag={pointerId:409,pointerType:"mouse",button:0,target:north,clientX:northRect.left+northRect.width/2,clientY:northRect.top+northRect.height/2,preventDefault(){}};
+      w.startPdfSelection(northDrag);
+      w.movePdfSelection({...northDrag,clientY:northDrag.clientY-12});
+      w.finishPdfSelection({...northDrag,type:"pointerup"});
+      check(movedText.y<startY && movedText.scaleY>1,"Top grip expands text and keeps the opposite edge anchored");
+    } finally { textWrap.setPointerCapture=textCapture; }
+    d.querySelector("#undoCropEditBtn").click();
+    check(s.cropEdits.length===2, "Undo removes only the most recent image edit");
+    s.pendingCropTextPoint={x:.2,y:.2};
+    d.querySelector("#cropTextValue").value="Kalıcı not";
+    w.addCropText();
+    w.confirmPdfCrop();
+    check(s.questions[0].cropEdits.some(edit=>edit.type==="pen") && s.questions[0].cropEdits.some(edit=>edit.type==="text"),"Pen and text are saved with the cropped question");
+    w.editPdfCrop(id);
+    check(s.cropEdits.some(edit=>edit.type==="pen") && s.cropEdits.some(edit=>edit.type==="text"),"Pen and text return when the crop is reopened");
+    w.setCropMode("select");
+    const beforeZoomBox=w.canvasToRelativeBox(w.normalizedSelection());
+    const beforeZoomScale=s.cropDisplayScale;
+    await w.zoomCropBy(1.5);
+    const afterZoomBox=w.canvasToRelativeBox(w.normalizedSelection());
+    check(s.cropDisplayScale>beforeZoomScale && Math.abs(beforeZoomBox.x-afterZoomBox.x)<.001 && Math.abs(beforeZoomBox.width-afterZoomBox.width)<.001, "Zoom keeps the selected crop aligned");
+    check(d.querySelector("#pdfZoomValue").value==="150%", "Zoom percentage stays stable when scrollbars appear");
+    await w.zoomCropBy(1 / 3);
+    const smallerZoomBox=w.canvasToRelativeBox(w.normalizedSelection());
+    check(d.querySelector("#pdfZoomValue").value==="50%" && Math.abs(beforeZoomBox.x-smallerZoomBox.x)<.001 && Math.abs(beforeZoomBox.width-smallerZoomBox.width)<.001,"Crop view can shrink below 100% without moving the selection");
+    await w.zoomCropBy(.01);
+    check(d.querySelector("#pdfZoomValue").value==="25%" && d.querySelector("#pdfZoomOutBtn").disabled,"Crop zoom stops at 25% and disables zoom out");
+    await w.zoomCropBy(4);
+    check(d.querySelector("#pdfZoomValue").value==="100%" && s.cropZoom==="fit" && !d.querySelector("#pdfZoomOutBtn").disabled,"Crop zoom returns to fitted width and still allows shrinking");
+    await w.zoomCropBy(1.5);
     s.selection.endX=canvas.width*.9;
     s.selectedAnswer="D";
     w.confirmPdfCrop();
+    check(d.querySelector("#eraseCropModeBtn").hidden, "Eraser hides after editing is finished");
     check(s.questions.length===1 && s.questions[0].id===id && s.questions[0].answer==="D" && Math.abs(s.questions[0].box.width-.85)<.01, "Editing crop preserves question ID and answer");
     w.markPdfQuestionsLoaded();
     check(d.querySelectorAll(".question-card").length===1, "Upload adds crop once");
+    const cropImageBefore=s.questions[0].src;
+    check(!!d.querySelector('.question-card [data-card-action="edit-image"]'),"PDF crop has a card image editor button");
+    check(d.querySelector('.question-card .card-tools').lastElementChild.dataset.cardAction==='edit-image',"Pen is the last tool in the side toolbar");
+    d.querySelector('.question-card [data-card-action="edit-image"]').click();
+    await waitForImageEditor(w);
+    check(!d.querySelector('#questionImageModal').classList.contains('hidden') && s.imageEditor?.questionId===id,"Card button opens the shared image editor");
+    check(w.getComputedStyle(d.querySelector('#questionImageSize')).paddingLeft==='0px' && w.getComputedStyle(d.querySelector('#questionImageSize')).paddingRight==='0px',"Image editor slider has no inset at either endpoint");
+    const imageEditorCanvas=d.querySelector('#questionImageCanvas');
+    const imageEditorCapture=imageEditorCanvas.setPointerCapture;
+    imageEditorCanvas.setPointerCapture=()=>{};
+    try {
+      const editorRect=imageEditorCanvas.getBoundingClientRect();
+      const penStart={pointerId:501,button:0,clientX:editorRect.left+editorRect.width*.4,clientY:editorRect.top+editorRect.height*.4};
+      w.startQuestionImageGesture(penStart);
+      w.moveQuestionImageGesture({...penStart,clientX:penStart.clientX+20});
+      w.finishQuestionImageGesture({...penStart,type:'pointerup'});
+      check(s.imageEditor.edits.at(-1)?.type==='pen' && s.imageEditor.edits.at(-1).points.length>1,"Card pen draws on the question image");
+    } finally { imageEditorCanvas.setPointerCapture=imageEditorCapture; }
+    d.querySelector('#cancelQuestionImageBtn').click();
+    check(s.questions[0].src===cropImageBefore,"Cancel discards card image edits");
+    d.querySelector('.question-card [data-card-action="edit-image"]').click();
+    await waitForImageEditor(w);
+    d.querySelector('[data-image-mode="erase"]').click();
+    const eraseRect=imageEditorCanvas.getBoundingClientRect();
+    const eraseCapture=imageEditorCanvas.setPointerCapture;
+    imageEditorCanvas.setPointerCapture=()=>{};
+    try {
+      const eraseAt={pointerId:503,button:0,clientX:eraseRect.left+eraseRect.width*.6,clientY:eraseRect.top+eraseRect.height*.6};
+      w.startQuestionImageGesture(eraseAt);
+      w.finishQuestionImageGesture({...eraseAt,type:'pointerup'});
+      check(s.imageEditor.edits.at(-1)?.type==='erase',"Card eraser edits the selected question image");
+    } finally { imageEditorCanvas.setPointerCapture=eraseCapture; }
+    d.querySelector('[data-image-mode="text"]').click();
+    const imageTextRect=imageEditorCanvas.getBoundingClientRect();
+    w.startQuestionImageGesture({pointerId:502,button:0,clientX:imageTextRect.left+imageTextRect.width*.2,clientY:imageTextRect.top+imageTextRect.height*.2});
+    d.querySelector('#questionImageText').value='Kart notu';
+    d.querySelector('#addQuestionImageTextBtn').click();
+    check(s.imageEditor.edits.at(-1)?.type==='text',"Card editor adds text");
+    const cardText=s.imageEditor.edits.at(-1);
+    const cardTextBounds=w.layoutCropText(imageEditorCanvas.getContext('2d'),cardText,imageEditorCanvas.width,imageEditorCanvas.height);
+    const cardTextStart={x:cardText.x,y:cardText.y};
+    const cardTextCapture=imageEditorCanvas.setPointerCapture;
+    imageEditorCanvas.setPointerCapture=()=>{};
+    try {
+      const moveAt={pointerId:504,button:0,clientX:imageTextRect.left+(cardTextBounds.x+cardTextBounds.width/2)*imageTextRect.width/imageEditorCanvas.width,clientY:imageTextRect.top+(cardTextBounds.y+cardTextBounds.height/2)*imageTextRect.height/imageEditorCanvas.height};
+      w.startQuestionImageGesture(moveAt);
+      w.moveQuestionImageGesture({...moveAt,clientX:moveAt.clientX+20,clientY:moveAt.clientY+10});
+      w.finishQuestionImageGesture({...moveAt,type:'pointerup'});
+      check(cardText.x>cardTextStart.x && cardText.y>cardTextStart.y,"Card text can be moved after insertion");
+      const movedBounds=w.layoutCropText(imageEditorCanvas.getContext('2d'),cardText,imageEditorCanvas.width,imageEditorCanvas.height);
+      const resizeAt={pointerId:505,button:0,clientX:imageTextRect.left+(movedBounds.x+movedBounds.width)*imageTextRect.width/imageEditorCanvas.width,clientY:imageTextRect.top+(movedBounds.y+movedBounds.height)*imageTextRect.height/imageEditorCanvas.height};
+      w.startQuestionImageGesture(resizeAt);
+      w.moveQuestionImageGesture({...resizeAt,clientX:resizeAt.clientX+20,clientY:resizeAt.clientY+15});
+      w.finishQuestionImageGesture({...resizeAt,type:'pointerup'});
+      check(cardText.scaleX>1 && cardText.scaleY>1,"Card text scales from its corner handle");
+    } finally { imageEditorCanvas.setPointerCapture=cardTextCapture; }
+    d.querySelector('#saveQuestionImageBtn').click();
+    check(s.questions[0].imageEdits?.length===2 && s.questions[0].src!==cropImageBefore,"Card edit is saved to PDF-sourced question");
+    w.editPdfCrop(id);
+    w.confirmPdfCrop();
+    check(s.questions[0].imageEdits?.length===2 && !!s.questions[0].imageBaseSrc,"Re-editing source crop preserves card edits");
+    await w.addImageFiles([new w.File([blob],"photo.png",{type:"image/png"})]);
+    const photo=s.questions.at(-1);
+    check(!!d.querySelector(`.question-card[data-id="${photo.id}"] [data-card-action="edit-image"]`),"Uploaded photo has the same card image editor");
+    d.querySelector(`.question-card[data-id="${photo.id}"] [data-card-action="edit-image"]`).click();
+    await waitForImageEditor(w);
+    check(s.imageEditor?.questionId===photo.id,"Photo opens in card image editor");
+    d.querySelector('#cancelQuestionImageBtn').click();
+    const grid=d.querySelector('#questionGrid');
+    const originalGridCapture=grid.setPointerCapture;
+    grid.setPointerCapture=()=>{};
+    try {
+      const sourceCard=d.querySelector(`.question-card[data-id="${id}"]`);
+      const targetCard=d.querySelector(`.question-card[data-id="${photo.id}"]`);
+      const startRect=sourceCard.getBoundingClientRect();
+      const targetRect=targetCard.getBoundingClientRect();
+      const dragEvent={pointerId:701,button:0,isPrimary:true,target:sourceCard.querySelector('img'),clientX:startRect.left+50,clientY:startRect.top+60,preventDefault(){}};
+      w.startQuestionMove(dragEvent);
+      w.moveQuestionPointer({...dragEvent,clientX:targetRect.right-20,clientY:targetRect.top+80});
+      check(sourceCard.classList.contains('is-dragging') && targetCard.classList.contains('drop-after'),"Dragging a question image shows its insertion position");
+      w.finishQuestionMove({...dragEvent,type:'pointerup'});
+      check(s.questions.at(-1).id===id,"Pointer drag reorders the questions");
+      w.reorderQuestion(id,photo.id,false);
+    } finally { grid.setPointerCapture=originalGridCapture; }
+    s.questions.pop();
+    w.renderQuestionGrid();
     d.querySelector('.answer-row [data-answer="D"]').click();
     check(s.questions[0].answer==="", "Selected answer can be cleared");
     check(w.getQuestionNumberMap([{id:"one"},{id:"pending",loaded:false},{id:"two"}],false).get("two")==="2", "Pending crops do not create gaps in printed numbering");
@@ -62,12 +321,99 @@ document.querySelector("#run").onclick = async () => {
     rect=canvas.getBoundingClientRect();
     const zoomPoint=w.clientToCanvasPoint({clientX:rect.left+rect.width*.6,clientY:rect.top+rect.height*.4});
     check(Math.abs(zoomPoint.x/canvas.width-.6)<.001,"Crop coordinate mapping after zoom");
-    const pdfBlob=await(await fetch("./crop-fixture.pdf")).blob();
+    const wrap=d.querySelector("#pdfCanvasWrap");
+    const originalCapture=wrap.setPointerCapture;
+    wrap.setPointerCapture=()=>{};
+    try {
+      const touch=(id,x,y)=>({pointerId:id,pointerType:"touch",button:0,target:canvas,clientX:x,clientY:y,preventDefault(){}});
+      const beforePinchScale=s.cropDisplayScale;
+      const centerX=rect.left+rect.width*.5;
+      const centerY=rect.top+rect.height*.3;
+      w.startPdfSelection(touch(101,centerX-35,centerY));
+      w.startPdfSelection(touch(102,centerX+35,centerY));
+      w.movePdfSelection(touch(102,centerX+75,centerY));
+      check(s.cropDisplayScale>beforePinchScale && !s.isSelecting,"Two-finger pinch zooms without drawing a crop");
+      const viewer=d.querySelector("#pdfViewer");
+      const beforePan={left:viewer.scrollLeft,top:viewer.scrollTop};
+      w.movePdfSelection(touch(101,centerX-60,centerY-25));
+      w.movePdfSelection(touch(102,centerX+50,centerY-25));
+      check(viewer.scrollLeft>beforePan.left+8 || viewer.scrollTop>beforePan.top+8,"Two fingers can pan the zoomed document");
+      w.finishPdfSelection(touch(101,centerX-60,centerY-25));
+      check(!s.pinchGesture && s.panGesture?.pointerId===102,"One remaining finger continues panning after a pinch");
+      const beforeSinglePan=viewer.scrollTop;
+      w.movePdfSelection(touch(102,centerX+50,centerY-55));
+      check(viewer.scrollTop>beforeSinglePan+8,"Remaining finger drags the zoomed page");
+      w.finishPdfSelection(touch(102,centerX+50,centerY-55));
+      await w.renderPdfPage({preserveSelection:true});
+      check(s.cropTouches.size===0 && !s.pinchGesture && !s.panGesture,"Pinch gesture releases both touches");
+    } finally { wrap.setPointerCapture=originalCapture; }
+    const fixtureDocument=new w.jspdf.jsPDF();
+    fixtureDocument.text("Fixture question",20,20);
+    const pdfBlob=fixtureDocument.output("blob");
     await w.loadCropSources([new w.File([pdfBlob],"fixture.pdf",{type:"application/pdf"})]);
-    check(s.pdfs.length===2 && canvas.width>0,"PDF source loads alongside image");
+    const pdfSourceId=s.currentPdfId;
+    check(s.pdfs.some(item=>item.id===pdfSourceId && item.name==="fixture.pdf") && canvas.width>0,"PDF source loads alongside image");
     await Promise.all([w.renderPdfPage(),w.renderPdfPage(),w.renderPdfPage()]);
     check(!s.cropRendering,"Concurrent page renders finish cleanly");
+    const originalConfirm=w.confirm;
+    try {
+      w.confirm=()=>false;
+      await w.deleteCurrentCropSource();
+      check(s.pdfs.some(item=>item.id===pdfSourceId),"Cancelled deletion keeps the crop source");
+      w.confirm=()=>true;
+      await w.deleteCurrentCropSource();
+      check(!s.pdfs.some(item=>item.id===pdfSourceId) && !(await w.readStoredCropSources()).some(item=>item.id===pdfSourceId),"Deleting a PDF removes only its saved source");
+      s.currentPdfId=imageSourceId;
+      await w.deleteCurrentCropSource();
+      check(!(await w.readStoredCropSources()).some(item=>item.id===imageSourceId) && s.questions.length===1,"Deleting a source preserves its cropped questions");
+    } finally { w.confirm=originalConfirm; }
+    await w.loadCropSources([
+      new w.File([blob],"bulk-fixture.png",{type:"image/png"}),
+      new w.File([pdfBlob],"bulk-fixture.pdf",{type:"application/pdf"}),
+    ]);
+    const bulkSourceIds=s.pdfs.map(item=>item.id);
+    const questionsBeforeBulkDelete=JSON.stringify(s.questions);
+    const originalFrameWidth=frame.style.width;
+    const editButtons=[...d.querySelectorAll('[data-crop-mode="erase"], [data-crop-mode="pen"], [data-crop-mode="text"]')];
+    const originalToolVisibility=editButtons.map(button=>button.hidden);
+    try {
+      editButtons.forEach(button=>{button.hidden=false;});
+      for (const width of [1280,768,390,320]) {
+        frame.style.width=width+"px";
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const toolbar=d.querySelector('.pdf-topbar').getBoundingClientRect();
+        const controls=[...d.querySelectorAll('.pdf-topbar > *')].map(control=>control.getBoundingClientRect());
+        const contained=controls.every(rect=>rect.left>=toolbar.left-1 && rect.right<=toolbar.right+1);
+        const separate=controls.every((rect,index)=>controls.slice(index+1).every(other=>rect.right<=other.left+1 || other.right<=rect.left+1 || rect.bottom<=other.top+1 || other.bottom<=rect.top+1));
+        check(contained && separate,"Crop toolbar fits without overlapping at "+width+" px");
+      }
+    } finally {
+      frame.style.width=originalFrameWidth;
+      editButtons.forEach((button,index)=>{button.hidden=originalToolVisibility[index];});
+    }
+    const originalTransaction=w.cropSourceTransaction;
+    try {
+      w.confirm=()=>false;
+      d.querySelector('#deleteAllPdfsBtn').click();
+      check(s.pdfs.length===bulkSourceIds.length && (await w.readStoredCropSources()).length===bulkSourceIds.length,"Cancelling bulk deletion keeps every source");
+      w.confirm=()=>true;
+      w.cropSourceTransaction=async()=>{throw new Error("Simulated storage failure");};
+      await w.deleteAllCropSources();
+      check(s.pdfs.length===bulkSourceIds.length && !d.querySelector('#deleteAllPdfsBtn').disabled,"Failed bulk deletion preserves the list and allows retry");
+      w.cropSourceTransaction=originalTransaction;
+      await w.deleteAllCropSources();
+      check(s.pdfs.length===0 && !s.currentPdfId && (await w.readStoredCropSources()).length===0,"Bulk deletion removes PDF and image sources from memory and storage");
+      check(JSON.stringify(s.questions)===questionsBeforeBulkDelete,"Bulk deletion preserves every cropped question and its edits");
+      await w.restoreCropSources();
+      check(s.pdfs.length===0 && d.querySelector('#deleteAllPdfsBtn').disabled && !d.querySelector('#cropStartModal').classList.contains('hidden'),"Deleted sources stay deleted after restore and the empty picker opens");
+      w.cropSourceTransaction=async()=>{throw new Error("Storage unavailable");};
+      await w.loadCropSources([new w.File([blob],"temporary.png",{type:"image/png"})]);
+      check(s.pdfs.length===1 && !s.pdfs[0].persisted,"Unsaved sources remain usable when browser storage is unavailable");
+      await w.deleteAllCropSources();
+      check(s.pdfs.length===0,"Bulk deletion also removes temporary sources without browser storage");
+    } finally { w.confirm=originalConfirm; w.cropSourceTransaction=originalTransaction; }
     w.closePdfModal();
+    w.closeModal(d.querySelector("#cropStartModal"));
     const source=s.questions[0].src;
     w.applyDraft({questions:["r1","r2","r3","r4"].map(id=>({id,kind:"image",src:source,loaded:true})),sections:[{id:"rs1",start:0,title:"Bir"},{id:"rs2",start:2,title:"Iki"}]});
     check(w.reorderQuestion("r4","r1",false) && s.questions.map(q=>q.id).join(",")==="r4,r1,r2,r3" && s.sections[1].start===3,"Question reorder updates order and section boundary");
@@ -92,6 +438,55 @@ document.querySelector("#run").onclick = async () => {
     check(Math.abs(normalImage.offsetWidth/normalQuestion.clientWidth-.82)<.03 && expandedImage.offsetWidth/expandedQuestion.clientWidth>.97,"Normal crops print compact while expanded crops stay full width");
     check(d.querySelectorAll(".paper-watermark").length===pages.length,"Watermark present on every page");
     check([...d.querySelectorAll(".paper-content")].every(content=>content.getBoundingClientRect().bottom<content.closest(".paper-page").querySelector("footer").getBoundingClientRect().top),"No content overlaps page footer");
+    d.querySelector("#schoolName").value="Aren Academy";
+    for (const layout of ["classic","academic","ribbon","form","minimal"]) {
+      d.querySelector("#pageLayout").value=layout;
+      await w.refreshDocumentPreview();
+      const layoutPages=[...d.querySelectorAll(".paper-page")];
+      check(d.querySelector(".final-paper").classList.contains(`layout-${layout}`) && layoutPages.length>1,`${layout} page layout renders across pages`);
+      check(layoutPages.every(page=>page.querySelector(".paper-school")?.textContent==="Aren Academy"),`${layout} repeats institution on each page`);
+      check(!layoutPages[0].querySelector(".final-meta")?.textContent.includes("Aren Academy"),`${layout} keeps institution separate from description`);
+      check(layout==="classic" ? !d.querySelector(".paper-logo") : layoutPages.every(page=>page.querySelector(".paper-logo")?.getAttribute("src")?.startsWith("data:image/png;base64,") && page.querySelector(".paper-logo").alt==="Aren Academy"),`${layout} uses its intended branding`);
+      check(layoutPages.every(page=>page.querySelectorAll(".paper-divider").length===(layout==="minimal"?0:1)),`${layout} uses its intended column dividers`);
+      if (layout!=="minimal") check(layoutPages.every(page=>{
+        const content=page.querySelector(".paper-content");
+        const divider=content.querySelector(".paper-divider");
+        const center=content.getBoundingClientRect().left+content.getBoundingClientRect().width/2;
+        return Math.abs(divider.getBoundingClientRect().left-center)<2 && divider.offsetHeight>=content.clientHeight-1;
+      }),`${layout} center divider stays in the column gutter`);
+      if (layout!=="classic") check(layoutPages.every(page=>{
+        const logo=page.querySelector(".paper-logo").getBoundingClientRect();
+        const header=page.querySelector(".paper-header").getBoundingClientRect();
+        return page.querySelector(".paper-brand-rule") && Math.abs(logo.right-header.right)<2 && logo.top<header.top+40;
+      }),`${layout} places the logo at the right end of a rule`);
+      if (["academic","ribbon"].includes(layout)) check(layoutPages.every(page=>{
+        const label=page.querySelector(".paper-divider-label");
+        if (!label || label.hidden || label.textContent!=="AREN ACADEMY") return false;
+        const rect=label.getBoundingClientRect();
+        return [...page.querySelectorAll(".paper-content > .final-question.expanded")].every(q=>{
+          const question=q.getBoundingClientRect();
+          return rect.bottom<=question.top || rect.top>=question.bottom;
+        });
+      }),`${layout} keeps vertical branding clear of full-width questions`);
+      if (["academic","ribbon"].includes(layout)) check(await pdfDividerLabelIsVertical(w,layoutPages[0]),`${layout} PDF keeps AREN ACADEMY vertical`);
+      if (layout==="ribbon") check(w.getComputedStyle(layoutPages[0].querySelector(".paper-header")).backgroundColor==="rgb(255, 255, 255)","Ribbon header no longer uses a full ink-heavy fill");
+      check(w.collectFields().pageLayout===layout,`${layout} choice is included in saved fields`);
+      check([...d.querySelectorAll(".paper-content")].every(content=>content.getBoundingClientRect().bottom<content.closest(".paper-page").querySelector("footer").getBoundingClientRect().top),`${layout} content clears footer`);
+    }
+    const columnSelect=d.querySelector("#columnCount");
+    const originalColumns=columnSelect.value;
+    d.querySelector("#pageLayout").value="classic";
+    columnSelect.value="3";
+    await w.refreshDocumentPreview();
+    check([...d.querySelectorAll(".paper-page")].every(page=>page.querySelectorAll(".paper-divider").length===2),"Three-column pages place a divider in each gutter");
+    columnSelect.value="1";
+    await w.refreshDocumentPreview();
+    check(!d.querySelector(".paper-divider"),"Single-column pages omit a divider that would cross questions");
+    columnSelect.value=originalColumns;
+    d.querySelector("#pageLayout").value="classic";
+    await w.refreshDocumentPreview();
+    const wideQuestion=d.querySelector(".paper-content > .final-question.expanded");
+    check(Boolean(wideQuestion) && w.getComputedStyle(wideQuestion).backgroundColor==="rgb(255, 255, 255)" && Number(w.getComputedStyle(wideQuestion).zIndex)>Number(w.getComputedStyle(wideQuestion.parentElement.querySelector(".paper-divider")).zIndex),"Full-width question covers the divider instead of sharing its ink");
     const before=[...d.querySelectorAll(".final-question")].map(q=>q.dataset.questionId).join();
     d.querySelector("#docGroupSelect").value="B";
     d.querySelector("#docGroupSelect").dispatchEvent(new w.Event("change"));
@@ -112,6 +507,19 @@ document.querySelector("#run").onclick = async () => {
     w.showSaveFilePicker=async()=>{throw new w.DOMException("Cancelled","AbortError");};
     await w.downloadDocumentPdf();
     check(calls.length===0,"Cancelling Save As does not create or download a file");
+    const originalDownload=w.downloadFile;
+    const downloads=[];
+    w.downloadFile=(filename,type,bytes)=>downloads.push({filename,type,size:bytes.length});
+    w.showSaveFilePicker=async()=>({createWritable:async()=>{throw new w.DOMException("Permission denied","NotAllowedError");}});
+    await w.downloadDocumentPdf();
+    check(downloads.length===1 && downloads[0].size===file.pdfBytes.length && downloads[0].type==="application/pdf","Failed folder write falls back to downloading the complete PDF");
+    w.showSaveFilePicker=async()=>({createWritable:async()=>({write:async()=>{throw new Error("Disk full");},abort:async()=>calls.push("abort")})});
+    await w.downloadDocumentPdf();
+    check(downloads.length===2 && calls.includes("abort"),"Failed PDF write aborts the file stream and uses browser download");
+    w.showSaveFilePicker=undefined;
+    await w.downloadDocumentPdf();
+    check(downloads.length===3 && downloads.every(item=>item.filename.endsWith(".pdf")),"Browsers without Save As download a valid PDF");
+    w.downloadFile=originalDownload;
     w.showSaveFilePicker=originalPicker;
     w.createDocumentPdfFile=originalCreate;
     const pdf=await w.pdfjsLib.getDocument({data:file.pdfBytes.slice()}).promise;
@@ -149,6 +557,87 @@ document.querySelector("#run").onclick = async () => {
     check(Math.abs(pages[0].offsetWidth/pages[0].offsetHeight-210/148)<.005,"A5 landscape uses correct dimensions");
     check(d.querySelector(".final-title").textContent==="Turkce denemesi" && d.querySelector(".final-meta.centered") && d.querySelector("footer small").textContent==="Key Test","Other page settings affect output");
     check(d.querySelector(".paper-watermark img"),"Image watermark appears on paper");
+    w.applyDraft({questions:Array.from({length:61},(_,i)=>({id:"answers-"+i,kind:"manual",html:"<p>Örnek soru</p>",loaded:true,answer:["A","B","C","D","E"][i%5]})),sections:[{id:"answers-section",start:0,title:""}],settings:{globalGap:0,watermark:{enabled:false}},fields:{paperSize:"a4",orientation:"portrait",pageLayout:"classic",includeAnswerKey:true,includeOptic:true,groupName:"Grup Yok"}});
+    await w.openDocumentPreview();
+    const keys=[...d.querySelectorAll(".final-answer-key")];
+    const optics=[...d.querySelectorAll(".final-optic")];
+    check(keys.length===1 && optics.length===1,"61 answers stay together in one key and one optical form");
+    for (const [blocks,rowSelector,label] of [[keys,".answer-key-row","Answer key"],[optics,".optic-row","Optical form"]]) {
+      check(blocks.every(block=>block.querySelectorAll(".answer-column").length===4),`${label} has four vertical columns`);
+      check(blocks.flatMap(block=>[...block.querySelectorAll(`${rowSelector} > span`)].map(el=>Number(el.textContent.replace(".","")))).join(",")===Array.from({length:61},(_,i)=>i+1).join(","),`${label} lists every number in column order once`);
+      check(blocks.every(block=>[...block.querySelectorAll(".answer-column")].every(col=>{
+        const rows=[...col.querySelectorAll(rowSelector)];
+        return rows.every((row,i)=>!i || row.offsetTop>rows[i-1].offsetTop);
+      })),`${label} rows run from top to bottom`);
+    }
+    check(optics.every(block=>block.querySelector(".optic-identity")?.textContent.includes("Adı Soyadı:") && block.querySelector(".optic-name-line").offsetWidth>100),"Each optical form has a name writing line");
+    check([...d.querySelectorAll(".optic-row")].every(row=>row.querySelectorAll("em").length===5),"Optical choices have five empty bubbles per question");
+    check([...d.querySelectorAll(".paper-content")].every(content=>content.getBoundingClientRect().bottom<content.closest(".paper-page").querySelector("footer").getBoundingClientRect().top),"Four-column forms clear every page footer");
+    w.closeModal(d.querySelector("#documentModal"));
+    w.applyDraft({questions:Array.from({length:6},(_,i)=>({id:"batch-"+i,kind:"image",src:source,loaded:true,answer:["A","B","C"][i%3]})),sections:[{id:"batch-section-1",start:0,title:"Bir"},{id:"batch-section-2",start:3,title:"İki"}],settings:{globalGap:0},fields:{includeAnswerKey:false,includeOptic:false,columnCount:"2",paperSize:"a4",orientation:"portrait"}});
+    d.querySelector("#selectionModeBtn").click();
+    const selectQuestion=id=>d.querySelector(`[data-id="${id}"] [data-select-question]`).click();
+    selectQuestion("batch-1");selectQuestion("batch-3");
+    check(s.selectedQuestionIds.size===2 && d.querySelectorAll(".question-card.is-selected").length===2,"Multiple questions can be selected without changing answers");
+    d.querySelector("#expandSelectedBtn").click();
+    check(s.questions.filter(q=>q.expanded).map(q=>q.id).join(",")==="batch-1,batch-3" && s.questions[1].answer==="B","Bulk expand changes only the selected questions");
+    d.querySelector("#collapseSelectedBtn").click();
+    check(s.questions.every(q=>!q.expanded),"Bulk collapse restores selected questions to normal width");
+    d.querySelector("#heightSelectedBtn").click();
+    d.querySelector("#questionHeightValue").value="65";
+    d.querySelector("#questionHeightValue").dispatchEvent(new w.Event("input",{bubbles:true}));
+    d.querySelector("#applyQuestionHeightBtn").click();
+    check(s.questions.filter(q=>q.printHeightPercent===65).length===2 && d.querySelectorAll(".question-height-badge").length===2,"Bulk height applies only to selected questions");
+    d.querySelector("#moveSelectedBtn").click();
+    d.querySelector("#moveQuestionsTarget").value="batch-5";
+    d.querySelector("#moveQuestionsPosition").value="after";
+    d.querySelector("#applyMoveQuestionsBtn").click();
+    check(s.questions.map(q=>q.id).join(",")==="batch-0,batch-2,batch-4,batch-5,batch-1,batch-3" && s.sections[1].start===2,"Bulk move preserves selected order and section boundaries");
+    const batchSource=d.querySelector('[data-id="batch-1"] .question-thumb');
+    const batchTarget=d.querySelector('[data-id="batch-0"]');
+    const sourceRect=batchSource.getBoundingClientRect();
+    const targetRect=batchTarget.getBoundingClientRect();
+    const pointerOptions={pointerId:43,pointerType:"mouse",isPrimary:true,button:0,bubbles:true};
+    batchSource.dispatchEvent(new w.PointerEvent("pointerdown",{...pointerOptions,clientX:sourceRect.left+20,clientY:sourceRect.top+20}));
+    w.dispatchEvent(new w.PointerEvent("pointermove",{...pointerOptions,clientX:targetRect.left+5,clientY:targetRect.top+20}));
+    check(d.querySelectorAll(".is-dragging").length===2,"Dragging a selected question carries the entire selection");
+    w.dispatchEvent(new w.PointerEvent("pointerup",{...pointerOptions,clientX:targetRect.left+5,clientY:targetRect.top+20}));
+    check(s.questions.map(q=>q.id).join(",")==="batch-1,batch-3,batch-0,batch-2,batch-4,batch-5" && s.selectedQuestionIds.size===2,"Bulk pointer drop keeps the group together and selected");
+    d.querySelector("#selectAllQuestions").click();
+    check(s.selectedQuestionIds.size===6 && d.querySelector("#moveSelectedBtn").disabled,"Select all includes every visible question");
+    d.querySelector("#selectionModeBtn").click();
+    check(s.selectedQuestionIds.size===0 && !s.selectionMode,"Exiting selection mode clears the selection");
+    const tall=d.createElement("canvas");tall.width=1000;tall.height=800;
+    const tc=tall.getContext("2d");tc.fillStyle="#fff";tc.fillRect(0,0,1000,800);tc.fillStyle="#17283b";tc.font="32px Arial";
+    for(let line=0;line<10;line++)tc.fillText("Soru yüksekliği denemesi "+(line+1),30,55+line*70);
+    w.applyDraft({questions:Array.from({length:3},(_,i)=>({id:"height-"+i,kind:"image",src:tall.toDataURL(),loaded:true,expanded:true})),sections:[{id:"height-section",start:0,title:""}],settings:{globalGap:0,watermark:{enabled:false}},fields:{testTitle:"Yükseklik denemesi",includeAnswerKey:false,includeOptic:false,groupName:"Grup Yok",paperSize:"a4",orientation:"portrait",pageLayout:"classic"}});
+    await w.openDocumentPreview();
+    const originalHeight=d.querySelector('.final-question > img').offsetHeight;
+    const originalPrintWidth=d.querySelector('.final-question > img').offsetWidth;
+    check(d.querySelectorAll(".paper-page").length>1,"Three full-width original questions need multiple pages");
+    w.closeModal(d.querySelector("#documentModal"));
+    d.querySelector("#selectionModeBtn").click();
+    d.querySelector("#selectAllQuestions").click();
+    d.querySelector("#heightSelectedBtn").click();
+    d.querySelector("#questionHeightRange").value="40";
+    d.querySelector("#questionHeightRange").dispatchEvent(new w.Event("input",{bubbles:true}));
+    check(d.querySelector("#questionHeightValue").value==="40" && w.getComputedStyle(d.querySelector("#questionHeightRange")).paddingLeft==="0px","Height slider stays in sync and has no inset");
+    d.querySelector("#applyQuestionHeightBtn").click();
+    await w.openDocumentPreview();
+    check(d.querySelectorAll(".paper-page").length===1 && d.querySelectorAll(".final-question").length===3,"Three vertically reduced full-width questions fit on one page");
+    const reduced=d.querySelector('.final-question > img');
+    check(Math.abs(reduced.offsetHeight/originalHeight-.4)<.01 && reduced.offsetWidth===originalPrintWidth,"Height changes preserve the question width");
+    check([...d.querySelectorAll(".final-question")].every(q=>q.getBoundingClientRect().bottom<q.closest(".paper-page").querySelector("footer").getBoundingClientRect().top),"Resized questions stay above the footer");
+    const savedQuestions=JSON.parse(JSON.stringify(s.questions));
+    w.applyDraft({questions:savedQuestions,sections:[{id:"height-section",start:0,title:""}]});
+    check(s.questions.every(q=>q.printHeightPercent===40),"Saved question packages retain custom heights");
+    w.closeModal(d.querySelector("#documentModal"));
+    await w.openQuestionHeightModal(["height-0"]);
+    d.querySelector("#questionHeightValue").value="150";
+    d.querySelector("#questionHeightValue").dispatchEvent(new w.Event("input",{bubbles:true}));
+    d.querySelector("#applyQuestionHeightBtn").click();
+    await w.openDocumentPreview();
+    check(d.querySelector('.final-question > img').offsetHeight>originalHeight,"Question height can also be increased");
     result.textContent=output.join("\n")+"\nALL CHECKS PASSED";
   } catch(error) {result.textContent=output.join("\n")+"\nERROR: "+error.stack;}
 };

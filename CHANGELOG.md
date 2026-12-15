@@ -4,6 +4,10 @@ Notable project changes are recorded here.
 
 ## Unreleased
 
+- Added five exam page layout templates (`classic`, `academic`, `ribbon`, `form`, `minimal`) with live layout preview.
+- Added multi-question batch selection and layout controls (expand/collapse width, height adjustment, and batch move).
+- Added pen and text annotation tools and single/bulk PDF removal in the crop workspace.
+- Fixed pagination, layout, cropping, and PDF export issues and expanded browser regression checks.
 - Added the MIT License for the project.
 - Expanded project documentation in Turkish and English.
 - Documented the local-first data model and browser storage behavior.

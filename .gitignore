@@ -1,6 +1,8 @@
 .agents/
 .codex/
 work/
+node_modules/
+output/
 *.log
 Thumbs.db
 .DS_Store

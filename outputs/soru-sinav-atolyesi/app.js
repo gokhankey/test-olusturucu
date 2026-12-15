@@ -1,9 +1,12 @@
 const storageKey = "soru-sinav-atolyesi-draft-v2";
+const cropSourceDbName = "aren-academy-testmaker-crop-sources";
+let cropSourceDbPromise;
 
 const state = {
   examKind: "written",
   questions: [],
   pdfs: [],
+  cropSourcesDeleting: false,
   sections: [{ id: "default-section", start: 0, title: "", resetNumbering: false, newPage: false }],
   currentPdfId: null,
   pdfScale: 1.35,
@@ -15,14 +18,28 @@ const state = {
   cropZoom: "fit",
   cropTrim: true,
   cropMode: "select",
-  eraserSize: 28,
-  eraseStrokes: [],
-  eraseGesture: null,
+  cropFitScale: 1,
+  cropDisplayScale: 1,
+  cropNativeSize: null,
+  cropTouches: new Map(),
+  pinchGesture: null,
+  cropToolSizes: { erase: 12, pen: 3, text: 18 },
+  cropToolColor: "#17283b",
+  cropEdits: [],
+  cropEditGesture: null,
+  cropTextGesture: null,
+  selectedCropText: null,
+  pendingCropTextPoint: null,
+  imageEditor: null,
   cropRenderVersion: 0,
   cropRendering: false,
   documentVariants: [],
   documentGroup: "",
   draggedQuestionId: null,
+  selectedQuestionIds: new Set(),
+  selectionMode: false,
+  selectionAnchorId: null,
+  heightQuestionIds: [],
   gapTarget: "global",
   gapQuestionId: null,
   splitQuestionId: null,
@@ -47,6 +64,7 @@ const $$ = (selector) => Array.from(document.querySelectorAll(selector));
 const els = {
   modeTabs: $$(".mode-tab"),
   navItems: $$(".nav-item[data-nav]"),
+  logoutLink: $("#logoutLink"),
   cropBadge: $("#cropBadge"),
   basicPanel: $("#basicPanel"),
   advancedPanel: $("#advancedPanel"),
@@ -55,6 +73,10 @@ const els = {
   quickSaveBtn: $("#quickSaveBtn"),
   testTitle: $("#testTitle"),
   schoolName: $("#schoolName"),
+  pageLayout: $("#pageLayout"),
+  paperLayoutField: $("#paperLayoutField"),
+  layoutPreviewToggle: $("#layoutPreviewToggle"),
+  layoutPreviewPopover: $("#layoutPreviewPopover"),
   writtenType: $("#writtenType"),
   customExamTitle: $("#customExamTitle"),
   teacherName: $("#teacherName"),
@@ -101,19 +123,45 @@ const els = {
   cropStartInput: $("#cropStartInput"),
   pdfModal: $("#pdfModal"),
   pdfSelect: $("#pdfSelect"),
+  deletePdfBtn: $("#deletePdfBtn"),
+  deleteAllPdfsBtn: $("#deleteAllPdfsBtn"),
   pdfSettingsBtn: $("#pdfSettingsBtn"),
   pdfModalInput: $("#pdfModalInput"),
   closePdfBtn: $("#closePdfBtn"),
   pdfViewer: $("#pdfViewer"),
   pdfCanvasWrap: $("#pdfCanvasWrap"),
   pdfCanvas: $("#pdfCanvas"),
+  pdfZoomOutBtn: $("#pdfZoomOutBtn"),
+  pdfZoomInBtn: $("#pdfZoomInBtn"),
+  pdfZoomValue: $("#pdfZoomValue"),
   pdfOverlayLayer: $("#pdfOverlayLayer"),
   selectionBox: $("#selectionBox"),
-  eraserPreview: $("#eraserPreview"),
-  eraserControls: $("#eraserControls"),
-  eraserSize: $("#eraserSize"),
-  undoEraseBtn: $("#undoEraseBtn"),
-  clearEraseBtn: $("#clearEraseBtn"),
+  cropEditPreview: $("#cropEditPreview"),
+  cropTextBoxes: $("#cropTextBoxes"),
+  cropEditControls: $("#cropEditControls"),
+  cropToolLabel: $("#cropToolLabel"),
+  eraseCropModeBtn: $("#eraseCropModeBtn"),
+  penCropModeBtn: $("#penCropModeBtn"),
+  textCropModeBtn: $("#textCropModeBtn"),
+  cropToolSize: $("#cropToolSize"),
+  cropToolSizeValue: $("#cropToolSizeValue"),
+  cropToolColorWrap: $("#cropToolColorWrap"),
+  cropToolColor: $("#cropToolColor"),
+  undoCropEditBtn: $("#undoCropEditBtn"),
+  clearCropEditsBtn: $("#clearCropEditsBtn"),
+  cropTextModal: $("#cropTextModal"),
+  cropTextValue: $("#cropTextValue"),
+  questionImageModal: $("#questionImageModal"),
+  questionImageCanvas: $("#questionImageCanvas"),
+  questionImageSize: $("#questionImageSize"),
+  questionImageSizeValue: $("#questionImageSizeValue"),
+  questionImageColor: $("#questionImageColor"),
+  questionImageColorWrap: $("#questionImageColorWrap"),
+  questionImageTextPanel: $("#questionImageTextPanel"),
+  questionImageText: $("#questionImageText"),
+  undoQuestionImageBtn: $("#undoQuestionImageBtn"),
+  clearQuestionImageBtn: $("#clearQuestionImageBtn"),
+  addCropTextBtn: $("#addCropTextBtn"),
   selectionConfirm: $("#selectionConfirm"),
   confirmCropBtn: $("#confirmCropBtn"),
   prevPdfPageBtn: $("#prevPdfPageBtn"),
@@ -209,13 +257,16 @@ const els = {
 const pdfCtx = els.pdfCanvas.getContext("2d");
 const drawCtx = els.drawingCanvas.getContext("2d");
 
-function init() {
+async function init() {
+  els.logoutLink.hidden = !window.location.pathname.startsWith("/app/");
   if (window.pdfjsLib) {
     window.pdfjsLib.GlobalWorkerOptions.workerSrc =
       "./vendor/pdf.worker.min.js";
   }
 
+  await restoreCropSources();
   bindEvents();
+  updateCropModeUi();
   applyExamMode();
   renderQuestionGrid();
   updateBadges();
@@ -246,6 +297,7 @@ function bindEvents() {
   els.openCropBtn.addEventListener("click", openCropTool);
   els.openEditorBtn.addEventListener("click", openEditor);
   els.preparePaperBtn.addEventListener("click", openDocumentPreview);
+  bindLayoutPreview();
   els.dockAddBtn.addEventListener("click", () => openFilePicker(els.mediaInput));
   els.dockClearBtn.addEventListener("click", clearAllQuestions);
   els.dockSaveBtn.addEventListener("click", exportQuestionPackage);
@@ -271,46 +323,62 @@ function bindEvents() {
 
   els.closePdfBtn.addEventListener("click", closePdfModal);
   els.pdfSettingsBtn.addEventListener("click", () => {
-    $("#cropZoom").value = state.cropZoom;
+    const zoomSelect = $("#cropZoom");
+    zoomSelect.querySelector('[value="custom"]').textContent = `Özel (${els.pdfZoomValue.value})`;
+    zoomSelect.value = Array.from(zoomSelect.options).some((option) => option.value === state.cropZoom) ? state.cropZoom : "custom";
     $("#cropTrim").checked = state.cropTrim;
     openModal($("#cropSettingsModal"));
   });
   $("#cropSettingsOkBtn").addEventListener("click", async () => {
-    state.cropZoom = $("#cropZoom").value;
+    const zoom = $("#cropZoom").value;
     state.cropTrim = $("#cropTrim").checked;
     closeModal($("#cropSettingsModal"));
-    await renderPdfPage();
+    if (zoom !== "custom" && state.cropNativeSize) {
+      const rect = els.pdfViewer.getBoundingClientRect();
+      applyCropDisplayScale(zoom === "fit" ? state.cropFitScale : Number(zoom), rect.left + rect.width / 2, rect.top + rect.height / 2);
+    }
+    await renderPdfPage({ preserveSelection: true });
   });
   els.pdfSelect.addEventListener("change", async () => {
     state.currentPdfId = els.pdfSelect.value;
     await renderPdfPage();
   });
+  els.deletePdfBtn.addEventListener("click", deleteCurrentCropSource);
+  els.deleteAllPdfsBtn.addEventListener("click", deleteAllCropSources);
   els.prevPdfPageBtn.addEventListener("click", () => changePdfPage(-1));
   els.nextPdfPageBtn.addEventListener("click", () => changePdfPage(1));
+  els.pdfZoomOutBtn.addEventListener("click", () => zoomCropBy(1 / 1.5));
+  els.pdfZoomInBtn.addEventListener("click", () => zoomCropBy(1.5));
   els.pdfPageSelect.addEventListener("change", () => setPdfPage(Number(els.pdfPageSelect.value)));
   els.uploadPdfQuestionsBtn.addEventListener("click", markPdfQuestionsLoaded);
 
   els.pdfCanvasWrap.addEventListener("pointerdown", startPdfSelection);
   window.addEventListener("pointermove", movePdfSelection);
   window.addEventListener("pointerup", finishPdfSelection);
-  window.addEventListener("pointercancel", clearSelection);
+  window.addEventListener("pointercancel", (event) => finishPdfSelection(event));
   window.addEventListener("resize", () => {
     if (!els.pdfModal.classList.contains("hidden")) {
       clearTimeout(renderPdfPage.resizeTimer);
-      renderPdfPage.resizeTimer = setTimeout(renderPdfPage, 150);
+      renderPdfPage.resizeTimer = setTimeout(() => renderPdfPage({ preserveSelection: true }), 150);
     }
   });
   $("#cancelCropBtn").addEventListener("click", clearSelection);
   $$("[data-crop-mode]").forEach((button) => button.addEventListener("click", () => setCropMode(button.dataset.cropMode)));
-  els.eraserSize.addEventListener("input", () => { state.eraserSize = Number(els.eraserSize.value); });
-  els.undoEraseBtn.addEventListener("click", () => {
-    state.eraseStrokes.pop();
-    renderEraserPreview();
+  els.cropToolSize.addEventListener("input", () => setCropToolSize(els.cropToolSize.value));
+  els.cropToolSizeValue.addEventListener("change", () => setCropToolSize(els.cropToolSizeValue.value));
+  els.cropToolColor.addEventListener("input", () => { state.cropToolColor = els.cropToolColor.value; });
+  els.undoCropEditBtn.addEventListener("click", () => {
+    state.cropEdits.pop();
+    if (!state.cropEdits.includes(state.selectedCropText)) state.selectedCropText = null;
+    renderCropEditPreview();
   });
-  els.clearEraseBtn.addEventListener("click", () => {
-    state.eraseStrokes = [];
-    renderEraserPreview();
+  els.clearCropEditsBtn.addEventListener("click", () => {
+    state.cropEdits = [];
+    state.selectedCropText = null;
+    renderCropEditPreview();
   });
+  els.addCropTextBtn.addEventListener("click", addCropText);
+  bindQuestionImageEditor();
   els.confirmCropBtn.addEventListener("click", confirmPdfCrop);
   $$(".answer-picks button").forEach((button) => {
     button.addEventListener("click", () => {
@@ -335,6 +403,13 @@ function bindEvents() {
   els.gapCancelBtn.addEventListener("click", closeGapModal);
   els.splitOkBtn.addEventListener("click", applySplitModal);
   els.splitCancelBtn.addEventListener("click", () => closeModal(els.splitModal));
+  bindQuestionSelection();
+  $("#questionHeightRange").addEventListener("input", (event) => updateQuestionHeightPreview(event.target.value));
+  $("#questionHeightValue").addEventListener("input", (event) => {
+    if (event.target.value !== "") updateQuestionHeightPreview(event.target.value);
+  });
+  $("#resetQuestionHeightBtn").addEventListener("click", () => updateQuestionHeightPreview(100));
+  $("#applyQuestionHeightBtn").addEventListener("click", applyQuestionHeight);
 
   els.writtenType.addEventListener("change", applyExamMode);
   els.includeTeacher.addEventListener("change", applyExamMode);
@@ -455,7 +530,11 @@ function bindEvents() {
   });
   $(".doc-preview").addEventListener("scroll", updateDocumentPageSummary);
 
-  els.questionGrid.addEventListener("dragstart", handleQuestionDragStart);
+  els.questionGrid.addEventListener("pointerdown", startQuestionMove);
+  els.questionGrid.addEventListener("dragstart", (event) => event.preventDefault());
+  window.addEventListener("pointermove", moveQuestionPointer);
+  window.addEventListener("pointerup", finishQuestionMove);
+  window.addEventListener("pointercancel", finishQuestionMove);
   els.questionGrid.addEventListener("dragover", handleQuestionDragOver);
   els.questionGrid.addEventListener("drop", handleQuestionDrop);
   els.questionGrid.addEventListener("dragend", clearQuestionDragState);
@@ -555,26 +634,97 @@ async function loadPdfFiles(fileList, openAfter = true) {
   return loadCropSources(fileList, openAfter);
 }
 
+function openCropSourceDb() {
+  if (!window.indexedDB) return Promise.reject(new Error("IndexedDB kullanılamıyor"));
+  if (!cropSourceDbPromise) {
+    cropSourceDbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(cropSourceDbName, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("sources", { keyPath: "id" });
+      request.onsuccess = () => {
+        request.result.onversionchange = () => {
+          request.result.close();
+          cropSourceDbPromise = null;
+        };
+        resolve(request.result);
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error("Dosya deposu başka sekmede açık"));
+    }).catch((error) => {
+      cropSourceDbPromise = null;
+      throw error;
+    });
+  }
+  return cropSourceDbPromise;
+}
+
+async function cropSourceTransaction(mode, operation) {
+  const db = await openCropSourceDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("sources", mode);
+    const request = operation(transaction.objectStore("sources"));
+    let result;
+    request.onsuccess = () => { result = request.result; };
+    transaction.oncomplete = () => resolve(result);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+function readStoredCropSources() {
+  return cropSourceTransaction("readonly", (store) => store.getAll());
+}
+
+async function addCropSource(file, { id = makeId(), name = file.name, page = 1, persist = true } = {}) {
+  const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(name);
+  if (isPdf && !window.pdfjsLib) throw new Error("PDF görüntüleyici yüklenemedi");
+  const doc = isPdf ? await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise : null;
+  const image = isPdf ? null : await loadImageFromSrc(await fileToDataUrl(file));
+  const pdf = {
+    id,
+    name,
+    doc,
+    image,
+    page: Math.min(Math.max(page, 1), doc?.numPages || 1),
+    pageCount: doc?.numPages || 1,
+    persisted: !persist,
+  };
+  state.pdfs.push(pdf);
+  state.currentPdfId = pdf.id;
+  if (persist) {
+    try {
+      await cropSourceTransaction("readwrite", (store) => store.put({ id, name, page: pdf.page, blob: file }));
+      pdf.persisted = true;
+    } catch (error) {
+      console.warn("Crop source could not be saved", error);
+      showToast(`${name} açıldı ancak kalıcı kaydedilemedi`);
+    }
+  }
+  return pdf;
+}
+
+async function restoreCropSources() {
+  try {
+    const sources = await readStoredCropSources();
+    for (const source of sources) {
+      try {
+        await addCropSource(source.blob, { id: source.id, name: source.name, page: source.page, persist: false });
+      } catch (error) {
+        console.warn("Stored crop source could not be opened", source.name, error);
+      }
+    }
+    renderPdfSelect();
+  } catch (error) {
+    console.warn("Crop source storage unavailable", error);
+  }
+}
+
 async function loadCropSources(fileList, openAfter = true) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
   for (const file of files) {
     try {
       showToast(`${file.name} açılıyor`);
-      const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-      if (isPdf && !window.pdfjsLib) throw new Error("PDF görüntüleyici yüklenemedi");
-      const doc = isPdf ? await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise : null;
-      const image = isPdf ? null : await loadImageFromSrc(await fileToDataUrl(file));
-      const pdf = {
-        id: makeId(),
-        name: file.name,
-        doc,
-        image,
-        page: 1,
-        pageCount: doc?.numPages || 1,
-      };
-      state.pdfs.push(pdf);
-      state.currentPdfId = pdf.id;
+      await addCropSource(file);
     } catch (error) {
       console.error(error);
       showToast(`${file.name} açılamadı`);
@@ -592,6 +742,68 @@ async function loadCropSources(fileList, openAfter = true) {
 function renderPdfSelect() {
   els.pdfSelect.innerHTML = state.pdfs.map((pdf) => `<option value="${pdf.id}">${escapeHtml(pdf.name)}</option>`).join("");
   if (state.currentPdfId) els.pdfSelect.value = state.currentPdfId;
+  els.deletePdfBtn.disabled = state.cropSourcesDeleting || !state.currentPdfId;
+  els.deleteAllPdfsBtn.disabled = state.cropSourcesDeleting || !state.pdfs.length;
+  els.pdfSelect.disabled = state.cropSourcesDeleting;
+  els.pdfModalInput.disabled = state.cropSourcesDeleting;
+}
+
+async function deleteCurrentCropSource() {
+  if (state.cropSourcesDeleting) return;
+  const pdf = getCurrentPdf();
+  if (!pdf || !confirm(`"${pdf.name}" kırpma aracından silinsin mi? Daha önce kırpılmış sorular kalır.`)) return;
+  if (pdf.persisted) {
+    try {
+      await cropSourceTransaction("readwrite", (store) => store.delete(pdf.id));
+    } catch (error) {
+      console.error(error);
+      showToast("Dosya silinemedi. Yeniden deneyin.");
+      return;
+    }
+  }
+  const index = state.pdfs.findIndex((item) => item.id === pdf.id);
+  state.pdfs.splice(index, 1);
+  state.currentPdfId = state.pdfs[Math.min(index, state.pdfs.length - 1)]?.id || null;
+  state.cropRenderVersion++;
+  clearSelection();
+  renderPdfSelect();
+  updateBadges();
+  if (state.currentPdfId) await renderPdfPage();
+  else {
+    closePdfModal();
+    openModal(els.cropStartModal);
+  }
+  showToast(`${pdf.name} silindi`);
+}
+
+async function deleteAllCropSources() {
+  if (state.cropSourcesDeleting || !state.pdfs.length) return;
+  if (!confirm(`Kırpma aracındaki ${state.pdfs.length} dosyanın hepsi silinsin mi? Tarayıcıda kayıtlı kopyaları da kaldırılır. Teste eklediğiniz sorular silinmez.`)) return;
+  state.cropSourcesDeleting = true;
+  renderPdfSelect();
+  try {
+    if (state.pdfs.some((source) => source.persisted)) {
+      await cropSourceTransaction("readwrite", (store) => store.clear());
+    }
+  } catch (error) {
+    console.error(error);
+    showToast("Dosyalar silinemedi. Yeniden deneyin.");
+    return;
+  } finally {
+    state.cropSourcesDeleting = false;
+    renderPdfSelect();
+  }
+  const sources = state.pdfs;
+  state.pdfs = [];
+  state.currentPdfId = null;
+  state.cropRenderVersion++;
+  clearSelection();
+  renderPdfSelect();
+  updateBadges();
+  closePdfModal();
+  openModal(els.cropStartModal);
+  showToast(`${sources.length} dosya silindi`);
+  await Promise.allSettled(sources.filter((source) => source.doc).map((source) => source.doc.destroy()));
 }
 
 async function openCropTool() {
@@ -608,17 +820,17 @@ function getCurrentPdf() {
   return state.pdfs.find((pdf) => pdf.id === state.currentPdfId) || null;
 }
 
-async function renderPdfPage() {
+async function renderPdfPage({ preserveSelection = false } = {}) {
   const pdf = getCurrentPdf();
   if (!pdf) return;
   const version = ++state.cropRenderVersion;
   state.cropRendering = true;
-  clearSelection();
+  if (!preserveSelection) clearSelection();
   els.pdfViewer.setAttribute("aria-busy", "true");
   try {
     const page = pdf.doc ? await pdf.doc.getPage(pdf.page) : null;
     const nativeSize = page ? page.getViewport({ scale: 1 }) : { width: pdf.image.naturalWidth, height: pdf.image.naturalHeight };
-    const fit = Math.max(0.1, (els.pdfViewer.clientWidth - 24) / nativeSize.width);
+    const fit = Math.max(0.1, (els.pdfViewer.getBoundingClientRect().width - 40) / nativeSize.width);
     const displayScale = state.cropZoom === "fit" ? fit : Number(state.cropZoom);
     const rasterScale = Math.min(Math.max(displayScale * 2, 1.5), 5000 / Math.max(nativeSize.width, nativeSize.height));
     const buffer = document.createElement("canvas");
@@ -632,13 +844,34 @@ async function renderPdfPage() {
       context.drawImage(pdf.image, 0, 0, buffer.width, buffer.height);
     }
     if (version !== state.cropRenderVersion) return;
+    const oldWidth = els.pdfCanvas.width;
+    const oldHeight = els.pdfCanvas.height;
+    const confirmVisible = preserveSelection && !els.selectionConfirm.classList.contains("hidden");
+    if (preserveSelection && state.selection && oldWidth > 0 && oldHeight > 0) {
+      const xRatio = buffer.width / oldWidth;
+      const yRatio = buffer.height / oldHeight;
+      state.selection = {
+        startX: state.selection.startX * xRatio,
+        endX: state.selection.endX * xRatio,
+        startY: state.selection.startY * yRatio,
+        endY: state.selection.endY * yRatio,
+      };
+    }
     els.pdfCanvas.width = buffer.width;
     els.pdfCanvas.height = buffer.height;
     els.pdfCanvas.style.width = `${nativeSize.width * displayScale}px`;
     els.pdfCanvas.style.height = `${nativeSize.height * displayScale}px`;
     pdfCtx.drawImage(buffer, 0, 0);
+    state.cropNativeSize = nativeSize;
+    state.cropFitScale = fit;
+    state.cropDisplayScale = displayScale;
+    updateCropZoomUi();
     renderPdfPageSelect(pdf);
     renderPdfOverlays();
+    if (preserveSelection && state.selection) {
+      drawSelection();
+      if (confirmVisible) positionSelectionConfirm(normalizedSelection());
+    }
     els.prevPdfPageBtn.disabled = pdf.page === 1;
     els.nextPdfPageBtn.disabled = pdf.page === pdf.pageCount;
   } catch (error) {
@@ -650,6 +883,48 @@ async function renderPdfPage() {
       els.pdfViewer.removeAttribute("aria-busy");
     }
   }
+}
+
+function cropZoomBounds() {
+  const fit = state.cropFitScale || 1;
+  return { fit, min: fit * .25, max: Math.max(fit, 2, Math.min(4, fit * 6)) };
+}
+
+function updateCropZoomUi() {
+  const { fit, min, max } = cropZoomBounds();
+  const scale = state.cropDisplayScale || fit;
+  els.pdfZoomValue.value = `${Math.round((scale / fit) * 100)}%`;
+  els.pdfZoomOutBtn.disabled = scale <= min * 1.001;
+  els.pdfZoomInBtn.disabled = scale >= max * .999;
+}
+
+function applyCropDisplayScale(scale, clientX, clientY, targetX = clientX, targetY = clientY) {
+  if (!state.cropNativeSize) return;
+  const { fit, min, max } = cropZoomBounds();
+  const next = clamp(scale, min, max);
+  const viewerRect = els.pdfViewer.getBoundingClientRect();
+  const before = els.pdfCanvas.getBoundingClientRect();
+  const anchorX = clamp((clientX - before.left) / Math.max(1, before.width), 0, 1);
+  const anchorY = clamp((clientY - before.top) / Math.max(1, before.height), 0, 1);
+  els.pdfCanvas.style.width = `${state.cropNativeSize.width * next}px`;
+  els.pdfCanvas.style.height = `${state.cropNativeSize.height * next}px`;
+  state.cropDisplayScale = next;
+  state.cropZoom = Math.abs(next - fit) <= fit * .001 ? "fit" : String(next);
+  els.pdfViewer.scrollLeft = els.pdfCanvasWrap.offsetLeft + els.pdfCanvas.offsetLeft + anchorX * els.pdfCanvas.offsetWidth - (targetX - viewerRect.left);
+  els.pdfViewer.scrollTop = els.pdfCanvasWrap.offsetTop + els.pdfCanvas.offsetTop + anchorY * els.pdfCanvas.offsetHeight - (targetY - viewerRect.top);
+  renderPdfOverlays();
+  if (state.selection) {
+    drawSelection();
+    if (!els.selectionConfirm.classList.contains("hidden")) positionSelectionConfirm(normalizedSelection());
+  }
+  updateCropZoomUi();
+}
+
+async function zoomCropBy(factor) {
+  if (!getCurrentPdf() || state.cropRendering) return;
+  const rect = els.pdfViewer.getBoundingClientRect();
+  applyCropDisplayScale(state.cropDisplayScale * factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  await renderPdfPage({ preserveSelection: true });
 }
 
 function renderPdfPageSelect(pdf) {
@@ -691,21 +966,41 @@ function renderPdfOverlays() {
 }
 
 function setCropMode(mode) {
-  if (mode === "erase" && !normalizedSelection()) {
-    showToast("Önce silmek istediğin alanı seç");
+  if (["erase", "pen", "text"].includes(mode) && (!state.editingCropId || !normalizedSelection())) {
+    showToast("Düzenlemek için sorudaki kaleme bas");
     return;
   }
-  if (mode === "pan") clearSelection(false);
   state.cropMode = mode;
+  if (mode !== "text") state.selectedCropText = null;
   updateCropModeUi();
-  if (mode === "erase") renderEraserPreview();
+  if (state.selection) {
+    requestAnimationFrame(() => {
+      if (!state.selection) return;
+      drawSelection();
+      if (!els.selectionConfirm.classList.contains("hidden")) positionSelectionConfirm(normalizedSelection());
+    });
+  }
 }
 
 function updateCropModeUi() {
+  [els.eraseCropModeBtn, els.penCropModeBtn, els.textCropModeBtn].forEach((button) => { button.hidden = !state.editingCropId; });
   els.pdfCanvasWrap.classList.toggle("pan-mode", state.cropMode === "pan");
-  els.pdfCanvasWrap.classList.toggle("erase-mode", state.cropMode === "erase");
-  els.eraserControls.classList.toggle("hidden", state.cropMode !== "erase");
-  els.eraserSize.value = String(state.eraserSize);
+  const editing = state.editingCropId && ["erase", "pen", "text"].includes(state.cropMode);
+  els.pdfCanvasWrap.classList.toggle("edit-mode", Boolean(editing));
+  els.cropEditControls.classList.toggle("hidden", !editing);
+  els.cropToolLabel.textContent = { erase: "Silgi", pen: "Kalem", text: "Metin" }[state.cropMode] || "";
+  const minimum = state.cropMode === "text" ? 8 : 1;
+  const maximum = state.cropMode === "pen" ? 24 : 72;
+  [els.cropToolSize, els.cropToolSizeValue].forEach((input) => {
+    input.min = String(minimum);
+    input.max = String(maximum);
+    input.value = String(state.cropToolSizes[state.cropMode] || minimum);
+  });
+  els.cropToolSize.parentElement.style.setProperty("--crop-progress", `${100 * ((state.cropToolSizes[state.cropMode] || minimum) - minimum) / (maximum - minimum)}%`);
+  els.cropToolColorWrap.classList.toggle("hidden", state.cropMode === "erase");
+  els.cropToolColor.value = state.cropToolColor;
+  els.undoCropEditBtn.disabled = !state.cropEdits.length;
+  els.clearCropEditsBtn.disabled = !state.cropEdits.length;
   $$("[data-crop-mode]").forEach((item) => {
     const active = item.dataset.cropMode === state.cropMode;
     item.classList.toggle("active", active);
@@ -713,38 +1008,119 @@ function updateCropModeUi() {
   });
 }
 
+function setCropToolSize(value) {
+  const minimum = state.cropMode === "text" ? 8 : 1;
+  const maximum = state.cropMode === "pen" ? 24 : 72;
+  const size = clamp(Math.round(Number(value) || minimum), minimum, maximum);
+  state.cropToolSizes[state.cropMode] = size;
+  els.cropToolSize.value = String(size);
+  els.cropToolSizeValue.value = String(size);
+  els.cropToolSize.parentElement.style.setProperty("--crop-progress", `${100 * (size - minimum) / (maximum - minimum)}%`);
+}
+
+function addCropText() {
+  const text = els.cropTextValue.value.trim();
+  if (!text || !state.pendingCropTextPoint || !normalizedSelection()) return;
+  const displayBox = canvasToDisplayBox(normalizedSelection());
+  state.cropEdits.push({
+    type: "text", text, ...state.pendingCropTextPoint,
+    size: state.cropToolSizes.text / Math.max(1, displayBox.width),
+    color: state.cropToolColor,
+  });
+  state.selectedCropText = state.cropEdits.at(-1);
+  state.pendingCropTextPoint = null;
+  closeModal(els.cropTextModal);
+  renderCropEditPreview();
+}
+
 function startPdfSelection(event) {
   if (!getCurrentPdf() || state.cropRendering || event.target.closest("button") || event.button !== 0) return;
   event.preventDefault();
+  if (event.pointerType === "touch") {
+    state.cropTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    els.pdfCanvasWrap.setPointerCapture(event.pointerId);
+    if (state.cropTouches.size >= 2) {
+      if (state.cropGesture?.mode === "new") {
+        state.selection = state.cropGesture.previousSelection;
+        state.cropEdits = state.cropGesture.previousEdits;
+        els.selectionBox.classList.toggle("hidden", !state.selection);
+        if (state.selection) drawSelection();
+        if (state.cropGesture.previousConfirmVisible && state.selection) positionSelectionConfirm(normalizedSelection());
+      }
+      if (state.cropEditGesture) {
+        state.cropEdits.pop();
+        renderCropEditPreview();
+      }
+      if (state.cropTextGesture?.edit) {
+        Object.assign(state.cropTextGesture.edit, state.cropTextGesture.original);
+        renderCropEditPreview();
+      }
+      state.cropGesture = null;
+      state.cropEditGesture = null;
+      state.cropTextGesture = null;
+      state.panGesture = null;
+      state.isSelecting = false;
+      const [first, second] = Array.from(state.cropTouches.values());
+      state.pinchGesture = {
+        distance: Math.max(1, Math.hypot(first.x - second.x, first.y - second.y)),
+        scale: state.cropDisplayScale,
+        midpoint: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+      };
+      return;
+    }
+    if (state.pinchGesture) return;
+  }
   if (state.cropMode === "pan") {
     state.panGesture = { x: event.clientX, y: event.clientY, left: els.pdfViewer.scrollLeft, top: els.pdfViewer.scrollTop, pointerId: event.pointerId };
     els.pdfCanvasWrap.setPointerCapture(event.pointerId);
     return;
   }
-  if (state.cropMode === "erase") {
+  if (["erase", "pen", "text"].includes(state.cropMode)) {
     const box = normalizedSelection();
     if (!box || !event.target.closest("#selectionBox")) return;
     const point = clientToCanvasPoint(event);
+    if (state.cropMode === "text") {
+      const selectionPoint = canvasPointToSelectionPoint(point, box);
+      const textBox = event.target.closest("[data-crop-text-index]");
+      const edit = textBox ? state.cropEdits[Number(textBox.dataset.cropTextIndex)] : hitCropText(selectionPoint);
+      const handle = event.target.dataset.textResize || null;
+      state.selectedCropText = edit || null;
+      renderCropEditPreview();
+      state.cropTextGesture = edit
+        ? { edit, handle, original: { x: edit.x, y: edit.y, scaleX: edit.scaleX || 1, scaleY: edit.scaleY || 1 },
+          bounds: layoutCropText(els.cropEditPreview.getContext("2d"), edit, els.cropEditPreview.width, els.cropEditPreview.height),
+          startPoint: selectionPoint, pointerId: event.pointerId }
+        : { point: selectionPoint, pointerId: event.pointerId };
+      els.pdfCanvasWrap.setPointerCapture(event.pointerId);
+      return;
+    }
     const displayBox = canvasToDisplayBox(box);
     const stroke = {
-      size: state.eraserSize / Math.max(1, displayBox.width),
+      type: state.cropMode,
+      size: state.cropToolSizes[state.cropMode] / Math.max(1, displayBox.width),
+      color: state.cropToolColor,
       points: [canvasPointToSelectionPoint(point, box)],
     };
-    state.eraseStrokes.push(stroke);
-    state.eraseGesture = { stroke, pointerId: event.pointerId };
+    state.cropEdits.push(stroke);
+    state.cropEditGesture = { stroke, pointerId: event.pointerId };
     els.pdfCanvasWrap.setPointerCapture(event.pointerId);
-    renderEraserPreview();
+    renderCropEditPreview();
     return;
   }
   const point = clientToCanvasPoint(event);
   const resize = event.target.dataset.resize;
   const moving = event.target === els.selectionBox;
-  state.cropGesture = { mode: resize || (moving ? "move" : "new"), point, box: normalizedSelection(), pointerId: event.pointerId };
+  state.cropGesture = {
+    mode: resize || (moving ? "move" : "new"), point, box: normalizedSelection(), pointerId: event.pointerId,
+    previousSelection: state.selection ? { ...state.selection } : null,
+    previousEdits: state.cropEdits.slice(),
+    previousConfirmVisible: !els.selectionConfirm.classList.contains("hidden"),
+  };
   els.pdfCanvasWrap.setPointerCapture(event.pointerId);
   state.isSelecting = true;
   els.selectionConfirm.classList.add("hidden");
   if (state.cropGesture.mode === "new") {
-    state.eraseStrokes = [];
+    state.cropEdits = [];
     state.selection = {
       startX: point.x,
       startY: point.y,
@@ -756,15 +1132,49 @@ function startPdfSelection(event) {
 }
 
 function movePdfSelection(event) {
-  if (state.eraseGesture) {
-    if (event.pointerId !== state.eraseGesture.pointerId) return;
+  if (state.cropTouches.has(event.pointerId)) {
+    state.cropTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (state.pinchGesture) {
+      if (state.cropTouches.size >= 2) {
+        const [first, second] = Array.from(state.cropTouches.values());
+        const distance = Math.max(1, Math.hypot(first.x - second.x, first.y - second.y));
+        const midpoint = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+        applyCropDisplayScale(
+          state.pinchGesture.scale * distance / state.pinchGesture.distance,
+          state.pinchGesture.midpoint.x,
+          state.pinchGesture.midpoint.y,
+          midpoint.x,
+          midpoint.y,
+        );
+        state.pinchGesture.midpoint = midpoint;
+      }
+      return;
+    }
+  }
+  if (state.cropTextGesture?.edit) {
+    if (event.pointerId !== state.cropTextGesture.pointerId) return;
+    const box = normalizedSelection();
+    if (!box) return;
+    const gesture = state.cropTextGesture;
+    const point = canvasPointToSelectionPoint(clientToCanvasPoint(event), box);
+    if (gesture.handle) {
+      resizeCropText(gesture, point);
+    } else {
+      gesture.edit.x = clamp(gesture.original.x + point.x - gesture.startPoint.x, 0, 1);
+      gesture.edit.y = clamp(gesture.original.y + point.y - gesture.startPoint.y, 0, 1);
+    }
+    renderCropEditPreview();
+    return;
+  }
+  if (state.cropEditGesture) {
+    if (event.pointerId !== state.cropEditGesture.pointerId) return;
     const box = normalizedSelection();
     if (!box) return;
     const point = canvasPointToSelectionPoint(clientToCanvasPoint(event), box);
-    const points = state.eraseGesture.stroke.points;
+    const points = state.cropEditGesture.stroke.points;
     const last = points[points.length - 1];
     if (!last || Math.hypot(point.x - last.x, point.y - last.y) > 0.002) points.push(point);
-    renderEraserPreview();
+    renderCropEditPreview();
     return;
   }
   if (state.panGesture) {
@@ -799,11 +1209,44 @@ function movePdfSelection(event) {
 }
 
 function finishPdfSelection(event) {
-  if (state.eraseGesture) {
-    if (event?.pointerId != null && event.pointerId !== state.eraseGesture.pointerId) return;
-    if (els.pdfCanvasWrap.hasPointerCapture(state.eraseGesture.pointerId)) els.pdfCanvasWrap.releasePointerCapture(state.eraseGesture.pointerId);
-    state.eraseGesture = null;
-    renderEraserPreview();
+  if (state.cropTouches.has(event?.pointerId)) {
+    state.cropTouches.delete(event.pointerId);
+    if (els.pdfCanvasWrap.hasPointerCapture(event.pointerId)) els.pdfCanvasWrap.releasePointerCapture(event.pointerId);
+    if (state.pinchGesture) {
+      if (state.cropTouches.size < 2) {
+        const remaining = state.cropTouches.entries().next().value;
+        state.pinchGesture = null;
+        if (remaining) {
+          const [pointerId, point] = remaining;
+          state.panGesture = { x: point.x, y: point.y, left: els.pdfViewer.scrollLeft, top: els.pdfViewer.scrollTop, pointerId };
+        }
+        void renderPdfPage({ preserveSelection: true });
+      }
+      return;
+    }
+  }
+  if (state.cropEditGesture) {
+    if (event?.pointerId != null && event.pointerId !== state.cropEditGesture.pointerId) return;
+    if (event?.type === "pointercancel") state.cropEdits.pop();
+    if (els.pdfCanvasWrap.hasPointerCapture(state.cropEditGesture.pointerId)) els.pdfCanvasWrap.releasePointerCapture(state.cropEditGesture.pointerId);
+    state.cropEditGesture = null;
+    renderCropEditPreview();
+    return;
+  }
+  if (state.cropTextGesture) {
+    const gesture = state.cropTextGesture;
+    if (event?.pointerId != null && event.pointerId !== gesture.pointerId) return;
+    if (els.pdfCanvasWrap.hasPointerCapture(gesture.pointerId)) els.pdfCanvasWrap.releasePointerCapture(gesture.pointerId);
+    if (gesture.edit && event?.type === "pointercancel") {
+      Object.assign(gesture.edit, gesture.original);
+      renderCropEditPreview();
+    } else if (!gesture.edit && event?.type !== "pointercancel") {
+      state.pendingCropTextPoint = gesture.point;
+      els.cropTextValue.value = "";
+      openModal(els.cropTextModal);
+      els.cropTextValue.focus();
+    }
+    state.cropTextGesture = null;
     return;
   }
   if (state.panGesture) {
@@ -812,6 +1255,16 @@ function finishPdfSelection(event) {
     return;
   }
   if (!state.isSelecting) return;
+  if (event?.type === "pointercancel") {
+    const gesture = state.cropGesture;
+    state.selection = gesture.previousSelection;
+    state.cropEdits = gesture.previousEdits;
+    state.isSelecting = false;
+    state.cropGesture = null;
+    if (state.selection) drawSelection();
+    else els.selectionBox.classList.add("hidden");
+    return;
+  }
   state.isSelecting = false;
   if (els.pdfCanvasWrap.hasPointerCapture(state.cropGesture.pointerId)) els.pdfCanvasWrap.releasePointerCapture(state.cropGesture.pointerId);
   const box = normalizedSelection();
@@ -833,7 +1286,7 @@ function drawSelection() {
     height: `${displayBox.height}px`,
   });
   els.selectionBox.classList.remove("hidden");
-  renderEraserPreview();
+  renderCropEditPreview();
 }
 
 function canvasPointToSelectionPoint(point, box) {
@@ -843,36 +1296,136 @@ function canvasPointToSelectionPoint(point, box) {
   };
 }
 
-function renderEraserPreview() {
+function renderCropEditPreview() {
   const box = normalizedSelection();
   if (!box || els.selectionBox.classList.contains("hidden")) {
-    els.eraserPreview.width = 1;
-    els.eraserPreview.height = 1;
+    els.cropEditPreview.width = 1;
+    els.cropEditPreview.height = 1;
+    els.cropTextBoxes.replaceChildren();
     return;
   }
   const displayBox = canvasToDisplayBox(box);
   const ratio = Math.min(2, window.devicePixelRatio || 1);
   const width = Math.max(1, Math.round(displayBox.width * ratio));
   const height = Math.max(1, Math.round(displayBox.height * ratio));
-  if (els.eraserPreview.width !== width || els.eraserPreview.height !== height) {
-    els.eraserPreview.width = width;
-    els.eraserPreview.height = height;
+  if (els.cropEditPreview.width !== width || els.cropEditPreview.height !== height) {
+    els.cropEditPreview.width = width;
+    els.cropEditPreview.height = height;
   }
-  const context = els.eraserPreview.getContext("2d");
+  const context = els.cropEditPreview.getContext("2d");
   context.clearRect(0, 0, width, height);
-  drawErasureStrokes(context, state.eraseStrokes, width, height);
+  drawCropEdits(context, state.cropEdits, width, height);
+  els.cropTextBoxes.replaceChildren();
+  if (state.cropMode === "text") state.cropEdits.forEach((edit, index) => {
+    if (edit.type !== "text") return;
+    const bounds = layoutCropText(context, edit, width, height);
+    const textBox = document.createElement("div");
+    textBox.className = `crop-text-box${edit === state.selectedCropText ? " selected" : ""}`;
+    textBox.dataset.cropTextIndex = String(index);
+    textBox.style.left = `${bounds.x / ratio}px`;
+    textBox.style.top = `${bounds.y / ratio}px`;
+    textBox.style.width = `${Math.max(bounds.width, bounds.fontSize / 2) / ratio}px`;
+    textBox.style.height = `${bounds.height / ratio}px`;
+    textBox.setAttribute("aria-label", `Metni taşı: ${edit.text}`);
+    if (edit === state.selectedCropText) ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach((handle) => {
+      const grip = document.createElement("span");
+      grip.dataset.textResize = handle;
+      grip.title = "Metni boyutlandır";
+      textBox.append(grip);
+    });
+    els.cropTextBoxes.append(textBox);
+  });
+  els.undoCropEditBtn.disabled = !state.cropEdits.length;
+  els.clearCropEditsBtn.disabled = !state.cropEdits.length;
 }
 
-function drawErasureStrokes(context, strokes, width, height) {
+function layoutCropText(context, edit, width, height) {
+  const fontSize = Math.max(1, Number(edit.size) * width);
+  context.font = `${fontSize}px Arial, sans-serif`;
+  const x = Number(edit.x) * width;
+  const startY = Number(edit.y) * height;
+  const availableWidth = Math.max(1, (width - x) / (Number(edit.scaleX) || 1));
+  const rows = [];
+  let y = startY;
+  String(edit.text || "").split("\n").forEach((line) => {
+    let row = "";
+    line.split(/\s+/).forEach((word) => {
+      const next = row ? `${row} ${word}` : word;
+      if (row && context.measureText(next).width > availableWidth) {
+        rows.push({ text: row, y });
+        y += fontSize * 1.25;
+        row = word;
+      } else row = next;
+    });
+    rows.push({ text: row, y });
+    y += fontSize * 1.25;
+  });
+  const scaleX = Number(edit.scaleX) || 1;
+  const scaleY = Number(edit.scaleY) || 1;
+  const baseWidth = Math.max(0, ...rows.map((row) => context.measureText(row.text).width));
+  const baseHeight = y - startY;
+  return { x, y: startY, width: baseWidth * scaleX, height: baseHeight * scaleY, baseWidth, baseHeight, scaleX, scaleY, fontSize, rows };
+}
+
+function resizeCropText(gesture, point) {
+  const width = els.cropEditPreview.width;
+  const height = els.cropEditPreview.height;
+  const dx = (point.x - gesture.startPoint.x) * width;
+  const dy = (point.y - gesture.startPoint.y) * height;
+  const { handle, bounds, original, edit } = gesture;
+  const minWidth = Math.max(8, bounds.fontSize / 2);
+  const minHeight = Math.max(8, bounds.fontSize / 2);
+  if (handle.includes("e") || handle.includes("w")) {
+    const fromWest = handle.includes("w");
+    const nextWidth = clamp(bounds.width + (fromWest ? -dx : dx), minWidth, width);
+    edit.scaleX = nextWidth / Math.max(1, bounds.baseWidth);
+    if (fromWest) edit.x = clamp(original.x + (bounds.width - nextWidth) / width, 0, 1);
+  }
+  if (handle.includes("n") || handle.includes("s")) {
+    const fromNorth = handle.includes("n");
+    const nextHeight = clamp(bounds.height + (fromNorth ? -dy : dy), minHeight, height);
+    edit.scaleY = nextHeight / Math.max(1, bounds.baseHeight);
+    if (fromNorth) edit.y = clamp(original.y + (bounds.height - nextHeight) / height, 0, 1);
+  }
+}
+
+function hitCropText(point) {
+  const width = els.cropEditPreview.width;
+  const height = els.cropEditPreview.height;
+  const context = els.cropEditPreview.getContext("2d");
+  return [...state.cropEdits].reverse().find((edit) => {
+    if (edit.type !== "text") return false;
+    const bounds = layoutCropText(context, edit, width, height);
+    const padding = Math.max(6, bounds.fontSize * .2);
+    const x = point.x * width;
+    const y = point.y * height;
+    return x >= bounds.x - padding && x <= bounds.x + Math.max(bounds.width, bounds.fontSize / 2) + padding
+      && y >= bounds.y - padding && y <= bounds.y + bounds.height + padding;
+  }) || null;
+}
+
+function drawCropEdits(context, edits, width, height) {
   context.save();
-  context.strokeStyle = "#fff";
-  context.fillStyle = "#fff";
   context.lineCap = "round";
   context.lineJoin = "round";
-  strokes.forEach((stroke) => {
-    const points = Array.isArray(stroke.points) ? stroke.points : [];
+  const orderedEdits = [...edits.filter((edit) => edit.type !== "text"), ...edits.filter((edit) => edit.type === "text")];
+  orderedEdits.forEach((edit) => {
+    if (edit.type === "text") {
+      context.fillStyle = edit.color || "#17283b";
+      context.textBaseline = "top";
+      const layout = layoutCropText(context, edit, width, height);
+      context.save();
+      context.translate(layout.x, layout.y);
+      context.scale(layout.scaleX, layout.scaleY);
+      layout.rows.forEach((row) => context.fillText(row.text, 0, row.y - layout.y));
+      context.restore();
+      return;
+    }
+    const points = Array.isArray(edit.points) ? edit.points : [];
     if (!points.length) return;
-    const lineWidth = Math.max(1, Number(stroke.size || 0.05) * width);
+    const lineWidth = Math.max(1, Number(edit.size || 0.05) * width);
+    context.strokeStyle = edit.type === "pen" ? edit.color || "#17283b" : "#fff";
+    context.fillStyle = context.strokeStyle;
     context.lineWidth = lineWidth;
     if (points.length === 1) {
       context.beginPath();
@@ -942,9 +1495,12 @@ function confirmPdfCrop() {
   if (!pdf || !box) return;
 
   const crop = cropCanvas(els.pdfCanvas, box);
-  applyErasureStrokes(crop, state.eraseStrokes);
+  applyCropEdits(crop, state.cropEdits);
   const trimmed = state.cropTrim ? trimCanvas(crop) : crop;
   const existing = findQuestion(state.editingCropId);
+  const imageEdits = existing?.imageEdits || [];
+  const imageBaseSrc = imageEdits.length ? trimmed.toDataURL("image/png") : undefined;
+  applyCropEdits(trimmed, imageEdits);
   const question = {
     id: existing?.id || makeId(),
     kind: "image",
@@ -959,13 +1515,17 @@ function confirmPdfCrop() {
     pdfId: pdf.id,
     page: pdf.page,
     box: canvasToRelativeBox(box),
-    erasureStrokes: structuredClone(state.eraseStrokes),
+    cropEdits: structuredClone(state.cropEdits),
+    imageBaseSrc,
+    imageEdits: structuredClone(imageEdits),
     createdAt: new Date().toISOString(),
     ...existing,
     src: trimmed.toDataURL("image/png"),
     answer: state.selectedAnswer || "",
     box: canvasToRelativeBox(box),
-    erasureStrokes: structuredClone(state.eraseStrokes),
+    cropEdits: structuredClone(state.cropEdits),
+    imageBaseSrc,
+    imageEdits: structuredClone(imageEdits),
   };
   if (existing) Object.assign(existing, question);
   else state.questions.push(question);
@@ -979,12 +1539,13 @@ function editPdfCrop(id) {
   const question = findQuestion(id);
   if (!question || state.cropRendering) return;
   state.cropMode = "select";
-  updateCropModeUi();
   state.editingCropId = id;
+  updateCropModeUi();
   const box = relativeToCanvasBox(question.box);
   state.selection = { startX: box.x, startY: box.y, endX: box.x + box.width, endY: box.y + box.height };
   state.cropGesture = null;
-  state.eraseStrokes = structuredClone(question.erasureStrokes || []);
+  state.cropEdits = structuredClone(question.cropEdits || (question.erasureStrokes || []).map((stroke) => ({ ...stroke, type: "erase" })));
+  state.selectedCropText = null;
   state.selectedAnswer = question.answer || "";
   renderPdfOverlays();
   drawSelection();
@@ -999,10 +1560,264 @@ function cropCanvas(canvas, box) {
   return output;
 }
 
-function applyErasureStrokes(canvas, strokes) {
-  if (!Array.isArray(strokes) || !strokes.length) return canvas;
-  drawErasureStrokes(canvas.getContext("2d"), strokes, canvas.width, canvas.height);
+function applyCropEdits(canvas, edits) {
+  if (!Array.isArray(edits) || !edits.length) return canvas;
+  drawCropEdits(canvas.getContext("2d"), edits, canvas.width, canvas.height);
   return canvas;
+}
+
+function bindQuestionImageEditor() {
+  $$('[data-image-mode]').forEach((button) => button.addEventListener('click', () => {
+    if (!state.imageEditor) return;
+    state.imageEditor.mode = button.dataset.imageMode;
+    state.imageEditor.selectedText = null;
+    updateQuestionImageEditor();
+  }));
+  els.questionImageSize.addEventListener('input', () => {
+    if (!state.imageEditor) return;
+    state.imageEditor.sizes[state.imageEditor.mode] = Number(els.questionImageSize.value);
+    els.questionImageSizeValue.textContent = els.questionImageSize.value;
+  });
+  els.questionImageColor.addEventListener('input', () => {
+    if (state.imageEditor) state.imageEditor.color = els.questionImageColor.value;
+  });
+  els.undoQuestionImageBtn.addEventListener('click', () => {
+    if (!state.imageEditor) return;
+    state.imageEditor.edits.pop();
+    state.imageEditor.selectedText = null;
+    drawQuestionImageEditor();
+  });
+  els.clearQuestionImageBtn.addEventListener('click', () => {
+    if (!state.imageEditor) return;
+    state.imageEditor.edits = [];
+    state.imageEditor.selectedText = null;
+    drawQuestionImageEditor();
+  });
+  els.questionImageCanvas.addEventListener('pointerdown', startQuestionImageGesture);
+  els.questionImageCanvas.addEventListener('pointermove', moveQuestionImageGesture);
+  els.questionImageCanvas.addEventListener('pointerup', finishQuestionImageGesture);
+  els.questionImageCanvas.addEventListener('pointercancel', finishQuestionImageGesture);
+  $('#addQuestionImageTextBtn').addEventListener('click', () => {
+    const editor = state.imageEditor;
+    const text = els.questionImageText.value.trim();
+    if (!editor || !editor.textPoint || !text) return;
+    editor.edits.push({ type: 'text', text, ...editor.textPoint, size: editor.sizes.text / els.questionImageCanvas.getBoundingClientRect().width, color: editor.color });
+    editor.textPoint = null;
+    els.questionImageTextPanel.classList.add('hidden');
+    drawQuestionImageEditor();
+  });
+  $('#cancelQuestionImageTextBtn').addEventListener('click', () => els.questionImageTextPanel.classList.add('hidden'));
+  $('#closeQuestionImageBtn').addEventListener('click', closeQuestionImageEditor);
+  $('#cancelQuestionImageBtn').addEventListener('click', closeQuestionImageEditor);
+  $('#saveQuestionImageBtn').addEventListener('click', saveQuestionImageEditor);
+}
+
+async function openQuestionImageEditor(question) {
+  if (question.kind !== 'image') return;
+  const source = new Image();
+  source.src = question.imageBaseSrc || question.src;
+  try {
+    await source.decode();
+  } catch {
+    showToast('Görsel açılamadı');
+    return;
+  }
+  state.imageEditor = {
+    questionId: question.id,
+    baseSrc: source.src,
+    source,
+    edits: structuredClone(question.imageEdits || []),
+    mode: 'pen',
+    sizes: { erase: 12, pen: 3, text: 18 },
+    color: '#17283b',
+    gesture: null,
+    selectedText: null,
+    textPoint: null,
+  };
+  els.questionImageCanvas.width = source.naturalWidth;
+  els.questionImageCanvas.height = source.naturalHeight;
+  els.questionImageTextPanel.classList.add('hidden');
+  openModal(els.questionImageModal);
+  updateQuestionImageEditor();
+}
+
+function closeQuestionImageEditor() {
+  state.imageEditor = null;
+  closeModal(els.questionImageModal);
+}
+
+function updateQuestionImageEditor() {
+  const editor = state.imageEditor;
+  if (!editor) return;
+  $$('[data-image-mode]').forEach((button) => {
+    const active = button.dataset.imageMode === editor.mode;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  els.questionImageSize.min = editor.mode === 'text' ? '8' : '1';
+  els.questionImageSize.max = editor.mode === 'pen' ? '24' : '72';
+  els.questionImageSize.value = String(editor.sizes[editor.mode]);
+  els.questionImageSizeValue.textContent = els.questionImageSize.value;
+  els.questionImageColorWrap.classList.toggle('hidden', editor.mode === 'erase');
+  els.questionImageColor.value = editor.color;
+  drawQuestionImageEditor();
+}
+
+function drawQuestionImageEditor() {
+  const editor = state.imageEditor;
+  if (!editor) return;
+  const canvas = els.questionImageCanvas;
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(editor.source, 0, 0);
+  drawCropEdits(context, editor.edits, canvas.width, canvas.height);
+  if (editor.selectedText && editor.edits.includes(editor.selectedText)) {
+    const bounds = layoutCropText(context, editor.selectedText, canvas.width, canvas.height);
+    context.save();
+    context.strokeStyle = '#2563eb';
+    context.lineWidth = Math.max(1, canvas.width / Math.max(200, canvas.getBoundingClientRect().width));
+    context.setLineDash([5, 4]);
+    context.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
+    context.setLineDash([]);
+    const grip = Math.max(3, 3 * canvas.width / Math.max(1, canvas.getBoundingClientRect().width));
+    imageTextHandles(bounds).forEach(({ x, y }) => {
+      context.fillStyle = '#fff';
+      context.fillRect(x - grip, y - grip, grip * 2, grip * 2);
+      context.strokeRect(x - grip, y - grip, grip * 2, grip * 2);
+    });
+    context.restore();
+  }
+  els.undoQuestionImageBtn.disabled = !editor.edits.length;
+  els.clearQuestionImageBtn.disabled = !editor.edits.length;
+}
+
+function questionImagePoint(event) {
+  const rect = els.questionImageCanvas.getBoundingClientRect();
+  return { x: clamp((event.clientX - rect.left) / rect.width, 0, 1), y: clamp((event.clientY - rect.top) / rect.height, 0, 1) };
+}
+
+function imageTextHandles(box) {
+  const left = box.x;
+  const right = box.x + box.width;
+  const top = box.y;
+  const bottom = box.y + box.height;
+  const middleX = (left + right) / 2;
+  const middleY = (top + bottom) / 2;
+  return [
+    { handle: 'nw', x: left, y: top }, { handle: 'n', x: middleX, y: top }, { handle: 'ne', x: right, y: top },
+    { handle: 'e', x: right, y: middleY }, { handle: 'se', x: right, y: bottom }, { handle: 's', x: middleX, y: bottom },
+    { handle: 'sw', x: left, y: bottom }, { handle: 'w', x: left, y: middleY },
+  ];
+}
+
+function hitQuestionImageText(point, editor) {
+  const canvas = els.questionImageCanvas;
+  const context = canvas.getContext('2d');
+  return [...editor.edits].reverse().find((edit) => {
+    if (edit.type !== 'text') return false;
+    const box = layoutCropText(context, edit, canvas.width, canvas.height);
+    const pad = 8 * canvas.width / Math.max(1, canvas.getBoundingClientRect().width);
+    return point.x * canvas.width >= box.x - pad && point.x * canvas.width <= box.x + box.width + pad
+      && point.y * canvas.height >= box.y - pad && point.y * canvas.height <= box.y + box.height + pad;
+  });
+}
+
+function startQuestionImageGesture(event) {
+  const editor = state.imageEditor;
+  if (!editor || event.button !== 0) return;
+  const point = questionImagePoint(event);
+  if (editor.mode === 'text') {
+    const canvas = els.questionImageCanvas;
+    const context = canvas.getContext('2d');
+    if (editor.selectedText) {
+      const box = layoutCropText(context, editor.selectedText, canvas.width, canvas.height);
+      const pad = 9 * canvas.width / Math.max(1, canvas.getBoundingClientRect().width);
+      const grip = imageTextHandles(box).find(({ x, y }) => Math.abs(point.x * canvas.width - x) <= pad && Math.abs(point.y * canvas.height - y) <= pad);
+      if (grip) {
+        editor.gesture = { pointerId: event.pointerId, start: point, original: structuredClone(editor.selectedText), bounds: box, handle: grip.handle, edit: editor.selectedText };
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
+    }
+    const hit = hitQuestionImageText(point, editor);
+    if (hit) {
+      editor.selectedText = hit;
+      editor.gesture = { pointerId: event.pointerId, start: point, origin: { x: hit.x, y: hit.y }, edit: hit };
+      canvas.setPointerCapture(event.pointerId);
+      drawQuestionImageEditor();
+      return;
+    }
+    editor.selectedText = null;
+    editor.textPoint = point;
+    els.questionImageText.value = '';
+    els.questionImageTextPanel.classList.remove('hidden');
+    els.questionImageText.focus();
+    drawQuestionImageEditor();
+    return;
+  }
+  const stroke = { type: editor.mode, points: [point], size: editor.sizes[editor.mode] / els.questionImageCanvas.getBoundingClientRect().width, color: editor.color };
+  editor.edits.push(stroke);
+  editor.gesture = { pointerId: event.pointerId, edit: stroke };
+  els.questionImageCanvas.setPointerCapture(event.pointerId);
+  drawQuestionImageEditor();
+}
+
+function moveQuestionImageGesture(event) {
+  const editor = state.imageEditor;
+  const gesture = editor?.gesture;
+  if (!editor) return;
+  if (!gesture || gesture.pointerId !== event.pointerId) {
+    if (editor.mode === 'text') els.questionImageCanvas.style.cursor = hitQuestionImageText(questionImagePoint(event), editor) ? 'move' : 'crosshair';
+    return;
+  }
+  const point = questionImagePoint(event);
+  if (gesture.handle) {
+    const canvas = els.questionImageCanvas;
+    const dx = (point.x - gesture.start.x) * canvas.width;
+    const dy = (point.y - gesture.start.y) * canvas.height;
+    const { handle, bounds, original, edit } = gesture;
+    if (handle.includes('e') || handle.includes('w')) {
+      const fromWest = handle.includes('w');
+      const width = clamp(bounds.width + (fromWest ? -dx : dx), Math.max(8, bounds.fontSize / 2), canvas.width);
+      edit.scaleX = width / Math.max(1, bounds.baseWidth);
+      if (fromWest) edit.x = clamp(original.x + (bounds.width - width) / canvas.width, 0, 1);
+    }
+    if (handle.includes('n') || handle.includes('s')) {
+      const fromNorth = handle.includes('n');
+      const height = clamp(bounds.height + (fromNorth ? -dy : dy), Math.max(8, bounds.fontSize / 2), canvas.height);
+      edit.scaleY = height / Math.max(1, bounds.baseHeight);
+      if (fromNorth) edit.y = clamp(original.y + (bounds.height - height) / canvas.height, 0, 1);
+    }
+  } else if (gesture.start) {
+    gesture.edit.x = clamp(gesture.origin.x + point.x - gesture.start.x, 0, 1);
+    gesture.edit.y = clamp(gesture.origin.y + point.y - gesture.start.y, 0, 1);
+  } else gesture.edit.points.push(point);
+  drawQuestionImageEditor();
+}
+
+function finishQuestionImageGesture(event) {
+  const editor = state.imageEditor;
+  if (!editor?.gesture || editor.gesture.pointerId !== event.pointerId) return;
+  if (event.type === 'pointercancel' && !editor.gesture.start) editor.edits.pop();
+  editor.gesture = null;
+  drawQuestionImageEditor();
+}
+
+function saveQuestionImageEditor() {
+  const editor = state.imageEditor;
+  const question = editor && findQuestion(editor.questionId);
+  if (!question) return;
+  const canvas = els.questionImageCanvas;
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(editor.source, 0, 0);
+  drawCropEdits(context, editor.edits, canvas.width, canvas.height);
+  question.imageBaseSrc = editor.edits.length ? editor.baseSrc : undefined;
+  question.imageEdits = editor.edits.length ? structuredClone(editor.edits) : undefined;
+  question.src = editor.edits.length ? canvas.toDataURL('image/png') : editor.baseSrc;
+  closeQuestionImageEditor();
+  renderQuestionGrid();
+  showToast('Görsel güncellendi');
 }
 
 function trimCanvas(canvas) {
@@ -1045,19 +1860,27 @@ function trimCanvas(canvas) {
 }
 
 function clearSelection(resetMode = true) {
-  const pointerId = state.panGesture?.pointerId ?? state.cropGesture?.pointerId ?? state.eraseGesture?.pointerId;
+  const pointerId = state.panGesture?.pointerId ?? state.cropGesture?.pointerId ?? state.cropEditGesture?.pointerId ?? state.cropTextGesture?.pointerId;
   if (pointerId != null && els.pdfCanvasWrap.hasPointerCapture(pointerId)) els.pdfCanvasWrap.releasePointerCapture(pointerId);
+  for (const id of state.cropTouches.keys()) {
+    if (els.pdfCanvasWrap.hasPointerCapture(id)) els.pdfCanvasWrap.releasePointerCapture(id);
+  }
+  state.cropTouches.clear();
+  state.pinchGesture = null;
   state.panGesture = null;
   state.selection = null;
-  state.eraseStrokes = [];
-  state.eraseGesture = null;
+  state.cropEdits = [];
+  state.cropEditGesture = null;
+  state.cropTextGesture = null;
+  state.selectedCropText = null;
+  state.pendingCropTextPoint = null;
   state.isSelecting = false;
   const wasEditing = state.editingCropId;
   state.editingCropId = null;
   state.cropGesture = null;
   els.selectionBox.classList.add("hidden");
   els.selectionConfirm.classList.add("hidden");
-  if (resetMode && state.cropMode === "erase") state.cropMode = "select";
+  if (resetMode && ["erase", "pen", "text"].includes(state.cropMode)) state.cropMode = "select";
   updateCropModeUi();
   if (wasEditing) renderPdfOverlays();
 }
@@ -1138,7 +1961,11 @@ function normalizeWorkspaceState() {
     if (question.customGap == null) question.customGap = false;
     if (question.answer == null) question.answer = "";
     if (!Array.isArray(question.erasureStrokes)) question.erasureStrokes = [];
+    if (!Array.isArray(question.cropEdits)) {
+      question.cropEdits = question.erasureStrokes.map((stroke) => ({ ...stroke, type: "erase" }));
+    }
   });
+  state.selectedQuestionIds = new Set([...state.selectedQuestionIds].filter((id) => state.questions.some((q) => q.id === id && q.loaded !== false)));
   ensureSections();
 }
 
@@ -1263,7 +2090,14 @@ function renderQuestionGrid() {
   els.questionGrid.querySelectorAll("[data-card-action]").forEach((button) => {
     button.addEventListener("click", () => handleCardAction(button));
   });
+  els.questionGrid.querySelectorAll("[data-select-question]").forEach((input) => {
+    input.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleQuestionSelection(input.closest(".question-card").dataset.id, event.shiftKey, input.checked);
+    });
+  });
 
+  updateQuestionSelection();
   refreshIcons();
 }
 
@@ -1295,16 +2129,19 @@ function renderQuestionCard(question, index, numberMap = getQuestionNumberMap())
   const content =
     question.kind === "manual"
       ? `<div class="manual-question-thumb">${question.html}</div>`
-      : `<img class="question-thumb" src="${question.src}" alt="${number}. soru" />`;
+      : `<img class="question-thumb" src="${question.src}" alt="${number}. soru" draggable="false" />`;
   const canMovePrevious = index > 0;
   const canMoveNext = index < state.questions.length - 1;
   return `
-    <article class="question-card ${question.expanded ? "wide-print" : ""} ${question.asDescription ? "is-description" : ""}" data-id="${question.id}" data-index="${index}" draggable="true" aria-label="${escapeHtml(number ? `${number}. soru` : "Açıklama")}" style="--question-gap:${getQuestionGap(question)}mm">
+    <article class="question-card ${question.expanded ? "wide-print" : ""} ${question.asDescription ? "is-description" : ""}" data-id="${question.id}" data-index="${index}" aria-label="${escapeHtml(number ? `${number}. soru` : "Açıklama")}" style="--question-gap:${getQuestionGap(question)}mm">
+      <input class="question-select" data-select-question type="checkbox" aria-label="${escapeHtml(number ? `${number}. soruyu seç` : "Açıklamayı seç")}" ${state.selectedQuestionIds.has(question.id) ? "checked" : ""} />
       <div class="card-tools">
         <button type="button" data-card-action="split" title="Testi bu sorudan itibaren ayır"><i data-lucide="separator-horizontal"></i></button>
         <button type="button" class="${question.expanded ? "active" : ""}" data-card-action="expand" title="${question.expanded ? "Kağıtta geniş basılacak" : "Soruyu Genişlet"}"><i data-lucide="move-horizontal"></i></button>
         <button type="button" class="${question.asDescription ? "active" : ""}" data-card-action="description" title="${question.asDescription ? "Açıklama olarak basılacak" : "Açıklama olarak ekle"}"><i data-lucide="message-square"></i></button>
         <button type="button" class="gap-tool ${question.customGap ? "active" : ""}" data-card-action="gap" title="Soru altına boşluk ekle"><i data-lucide="chevron-up"></i><i data-lucide="chevron-down"></i></button>
+        <button type="button" class="${getQuestionHeightPercent(question) !== 100 ? "active" : ""}" data-card-action="height" title="Soru yüksekliği" aria-label="Soru yüksekliği"><i data-lucide="move-vertical"></i></button>
+        ${question.kind === "image" ? `<button type="button" data-card-action="edit-image" title="Görseli düzenle" aria-label="Görseli düzenle"><i data-lucide="pencil"></i></button>` : ""}
       </div>
       <div class="card-top-tools">
         <button type="button" data-card-action="move-previous" title="Önceki sıraya taşı" aria-label="Önceki sıraya taşı" ${canMovePrevious ? "" : "disabled"}><i data-lucide="arrow-left"></i></button>
@@ -1313,6 +2150,7 @@ function renderQuestionCard(question, index, numberMap = getQuestionNumberMap())
         <button type="button" data-card-action="delete" title="Sil"><i data-lucide="x"></i></button>
       </div>
       ${cardTitle}
+      ${getQuestionHeightPercent(question) !== 100 ? `<span class="question-height-badge"><i data-lucide="move-vertical"></i>%${getQuestionHeightPercent(question)}</span>` : ""}
       ${content}
       ${question.asDescription ? "" : `<div class="answer-row">
         ${["A", "B", "C", "D", "E"].map((answer) => `<button type="button" class="${question.answer === answer ? "active" : ""}" data-answer="${answer}">${answer}</button>`).join("")}
@@ -1330,6 +2168,8 @@ function handleCardAction(button) {
   const action = button.dataset.cardAction;
   if (action === "delete") removeQuestion(question.id);
   if (action === "preview") previewQuestion(question);
+  if (action === "edit-image") openQuestionImageEditor(question);
+  if (action === "height") openQuestionHeightModal([question.id]);
   if (action === "move-previous") moveQuestionRelative(question.id, -1);
   if (action === "move-next") moveQuestionRelative(question.id, 1);
   if (action === "expand") {
@@ -1349,6 +2189,110 @@ function handleCardAction(button) {
   if (action === "split") openSplitModal(question.id, index);
 }
 
+function selectedQuestions() {
+  return state.questions.filter((q) => q.loaded !== false && state.selectedQuestionIds.has(q.id));
+}
+
+function updateQuestionSelection() {
+  const available = state.questions.filter((q) => q.loaded !== false);
+  const selected = selectedQuestions();
+  $("#questionSelectionBar").classList.toggle("hidden", !available.length);
+  $("#questionSelectionTools").classList.toggle("hidden", !state.selectionMode);
+  $("#selectionModeBtn").classList.toggle("active", state.selectionMode);
+  $("#selectionModeBtn").setAttribute("aria-pressed", String(state.selectionMode));
+  els.questionGrid.classList.toggle("selection-mode", state.selectionMode);
+  $("#selectedQuestionCount").textContent = `${selected.length} seçili`;
+  const all = $("#selectAllQuestions");
+  all.checked = available.length > 0 && selected.length === available.length;
+  all.indeterminate = selected.length > 0 && selected.length < available.length;
+  for (const id of ["expandSelectedBtn", "collapseSelectedBtn", "heightSelectedBtn", "clearSelectionBtn"]) $("#" + id).disabled = !selected.length;
+  $("#moveSelectedBtn").disabled = !selected.length || selected.length === available.length;
+  els.questionGrid.querySelectorAll(".question-card").forEach((card) => {
+    const checked = state.selectedQuestionIds.has(card.dataset.id);
+    card.classList.toggle("is-selected", checked);
+    card.querySelector("[data-select-question]").checked = checked;
+  });
+}
+
+function toggleQuestionSelection(id, range = false, checked = !state.selectedQuestionIds.has(id)) {
+  const available = state.questions.filter((q) => q.loaded !== false);
+  const start = available.findIndex((q) => q.id === state.selectionAnchorId);
+  const end = available.findIndex((q) => q.id === id);
+  if (end < 0) return;
+  const questions = range && start >= 0 ? available.slice(Math.min(start, end), Math.max(start, end) + 1) : [available[end]];
+  questions.forEach((q) => checked ? state.selectedQuestionIds.add(q.id) : state.selectedQuestionIds.delete(q.id));
+  state.selectionAnchorId = id;
+  updateQuestionSelection();
+}
+
+function bindQuestionSelection() {
+  $("#selectionModeBtn").addEventListener("click", () => {
+    state.selectionMode = !state.selectionMode;
+    if (!state.selectionMode) state.selectedQuestionIds.clear();
+    updateQuestionSelection();
+  });
+  $("#selectAllQuestions").addEventListener("change", (event) => {
+    state.selectedQuestionIds = new Set(event.target.checked ? state.questions.filter((q) => q.loaded !== false).map((q) => q.id) : []);
+    updateQuestionSelection();
+  });
+  $("#clearSelectionBtn").addEventListener("click", () => { state.selectedQuestionIds.clear(); updateQuestionSelection(); });
+  for (const [id, expanded] of [["expandSelectedBtn", true], ["collapseSelectedBtn", false]]) {
+    $("#" + id).addEventListener("click", () => {
+      selectedQuestions().forEach((q) => { q.expanded = expanded; });
+      renderQuestionGrid();
+    });
+  }
+  $("#heightSelectedBtn").addEventListener("click", () => openQuestionHeightModal(selectedQuestions().map((q) => q.id)));
+  $("#moveSelectedBtn").addEventListener("click", () => {
+    const numbers = getQuestionNumberMap(state.questions, false);
+    $("#moveQuestionsTarget").innerHTML = state.questions.filter((q) => q.loaded !== false && !state.selectedQuestionIds.has(q.id))
+      .map((q) => `<option value="${escapeHtml(q.id)}">${escapeHtml(numbers.has(q.id) ? `${numbers.get(q.id)}. soru` : "Açıklama")}</option>`).join("");
+    openModal($("#moveQuestionsModal"));
+  });
+  $("#applyMoveQuestionsBtn").addEventListener("click", () => {
+    reorderQuestions(selectedQuestions().map((q) => q.id), $("#moveQuestionsTarget").value, $("#moveQuestionsPosition").value === "after");
+    closeModal($("#moveQuestionsModal"));
+  });
+}
+
+function getQuestionHeightPercent(question) {
+  const value = Number(question?.printHeightPercent);
+  return Number.isFinite(value) && value > 0 ? clamp(value, 25, 200) : 100;
+}
+
+async function openQuestionHeightModal(ids) {
+  state.heightQuestionIds = ids.filter((id) => findQuestion(id));
+  const question = findQuestion(state.heightQuestionIds[0]);
+  if (!question) return;
+  const number = getQuestionNumberMap().get(question.id);
+  $("#questionHeightTarget").textContent = ids.length > 1 ? `${ids.length} seçili soru` : number ? `${number}. soru` : "Açıklama";
+  const content = $("#questionHeightPreviewContent");
+  content.innerHTML = question.kind === "image" ? `<img src="${question.src}" alt="Soru önizlemesi" />` : question.html;
+  openModal($("#questionHeightModal"));
+  updateQuestionHeightPreview(getQuestionHeightPercent(question));
+  await Promise.all([...content.querySelectorAll("img")].map((img) => img.decode().catch(() => {})));
+  updateQuestionHeightPreview($("#questionHeightRange").value);
+}
+
+function updateQuestionHeightPreview(value) {
+  const percent = clamp(Math.round(Number(value) || 100), 25, 200);
+  $("#questionHeightRange").value = percent;
+  $("#questionHeightValue").value = percent;
+  const content = $("#questionHeightPreviewContent");
+  content.style.transform = `scaleY(${percent / 100})`;
+  $("#questionHeightPreviewBox").style.height = `${content.offsetHeight * percent / 100}px`;
+}
+
+function applyQuestionHeight() {
+  const percent = clamp(Math.round(Number($("#questionHeightValue").value) || 100), 25, 200);
+  state.heightQuestionIds.forEach((id) => {
+    const question = findQuestion(id);
+    if (question) question.printHeightPercent = percent;
+  });
+  closeModal($("#questionHeightModal"));
+  renderQuestionGrid();
+}
+
 function moveQuestionRelative(id, direction) {
   const sourceIndex = state.questions.findIndex((question) => question.id === id);
   const target = state.questions[sourceIndex + direction];
@@ -1357,20 +2301,25 @@ function moveQuestionRelative(id, direction) {
 }
 
 function reorderQuestion(sourceId, targetId, placeAfter = false) {
-  if (!sourceId || !targetId || sourceId === targetId) return false;
+  return reorderQuestions([sourceId], targetId, placeAfter);
+}
+
+function reorderQuestions(sourceIds, targetId, placeAfter = false) {
+  const selected = new Set(sourceIds);
+  const movingIds = state.questions.filter((q) => selected.has(q.id)).map((q) => q.id);
+  if (!movingIds.length || !targetId || selected.has(targetId)) return false;
   ensureSections();
   const questionById = new Map(state.questions.map((question) => [question.id, question]));
   const blocks = getQuestionSections().map(({ section, questions }) => ({
     section: { ...section },
     ids: questions.map((question) => question.id),
   }));
-  const sourceBlock = blocks.find((block) => block.ids.includes(sourceId));
   const targetBlock = blocks.find((block) => block.ids.includes(targetId));
-  if (!sourceBlock || !targetBlock) return false;
+  if (!targetBlock) return false;
 
-  sourceBlock.ids.splice(sourceBlock.ids.indexOf(sourceId), 1);
+  blocks.forEach((block) => { block.ids = block.ids.filter((id) => !selected.has(id)); });
   const targetIndex = targetBlock.ids.indexOf(targetId);
-  targetBlock.ids.splice(targetIndex + (placeAfter ? 1 : 0), 0, sourceId);
+  targetBlock.ids.splice(targetIndex + (placeAfter ? 1 : 0), 0, ...movingIds);
 
   const populated = blocks.filter((block) => block.ids.length);
   let start = 0;
@@ -1382,20 +2331,60 @@ function reorderQuestion(sourceId, targetId, placeAfter = false) {
   state.sections = populated.map((block) => block.section);
   ensureSections();
   renderQuestionGrid();
-  showToast("Soru yeni sırasına taşındı");
+  showToast(movingIds.length > 1 ? `${movingIds.length} soru taşındı` : "Soru yeni sırasına taşındı");
   return true;
 }
 
-function handleQuestionDragStart(event) {
+let questionMove = null;
+
+function startQuestionMove(event) {
   const card = event.target.closest(".question-card");
-  if (!card || event.target.closest("button,input,select,textarea")) {
-    event.preventDefault();
-    return;
+  if (!card || event.button !== 0 || !event.isPrimary || event.target.closest("button,input,select,textarea,a,label")) return;
+  const ids = state.selectedQuestionIds.has(card.dataset.id) ? selectedQuestions().map((q) => q.id) : [card.dataset.id];
+  questionMove = { pointerId: event.pointerId, card, ids, x: event.clientX, y: event.clientY, shiftKey: event.shiftKey, active: false, target: null };
+  els.questionGrid.setPointerCapture(event.pointerId);
+}
+
+function moveQuestionPointer(event) {
+  const move = questionMove;
+  if (!move || move.pointerId !== event.pointerId) return;
+  if (!move.active && Math.hypot(event.clientX - move.x, event.clientY - move.y) < 6) return;
+  move.active = true;
+  state.draggedQuestionId = move.card.dataset.id;
+  els.questionGrid.querySelectorAll(".question-card").forEach((card) => card.classList.toggle("is-dragging", move.ids.includes(card.dataset.id)));
+  event.preventDefault();
+  const area = $(".work-area");
+  const viewport = area.getBoundingClientRect();
+  if (event.clientY < viewport.top + 50) area.scrollTop -= 18;
+  if (event.clientY > viewport.bottom - 50) area.scrollTop += 18;
+  const cards = [...els.questionGrid.querySelectorAll(".question-card")].filter(card => !move.ids.includes(card.dataset.id));
+  let nearest = null;
+  let distance = Infinity;
+  for (const card of cards) {
+    const rect = card.getBoundingClientRect();
+    const dx = Math.max(rect.left - event.clientX, 0, event.clientX - rect.right);
+    const dy = Math.max(rect.top - event.clientY, 0, event.clientY - rect.bottom);
+    const next = Math.hypot(dx, dy);
+    if (next < distance) { distance = next; nearest = card; }
   }
-  state.draggedQuestionId = card.dataset.id;
-  card.classList.add("is-dragging");
-  event.dataTransfer.effectAllowed = "move";
-  event.dataTransfer.setData("text/question-id", card.dataset.id);
+  els.questionGrid.querySelectorAll(".drop-before,.drop-after").forEach(card => card.classList.remove("drop-before", "drop-after"));
+  move.target = nearest;
+  if (nearest) {
+    const rect = nearest.getBoundingClientRect();
+    move.after = event.clientY > rect.bottom || (event.clientY >= rect.top && event.clientX > rect.left + rect.width / 2);
+    nearest.classList.add(move.after ? "drop-after" : "drop-before");
+  }
+}
+
+function finishQuestionMove(event) {
+  const move = questionMove;
+  if (!move || move.pointerId !== event.pointerId) return;
+  questionMove = null;
+  if (els.questionGrid.hasPointerCapture(event.pointerId)) els.questionGrid.releasePointerCapture(event.pointerId);
+  clearQuestionDragState();
+  if (event.type === "pointercancel") return;
+  if (move.active && move.target) reorderQuestions(move.ids, move.target.dataset.id, move.after);
+  else if (!move.active && state.selectionMode) toggleQuestionSelection(move.card.dataset.id, move.shiftKey);
 }
 
 function handleQuestionDragOver(event) {
@@ -1984,7 +2973,7 @@ async function refreshDocumentPreview() {
   try {
     const layout = getPaperLayoutMetrics();
     els.docName.textContent = getDocumentTitle();
-    els.finalPaper.className = `final-paper paper-${els.paperSize.value} orientation-${els.orientation.value}`;
+    els.finalPaper.className = `final-paper paper-${els.paperSize.value} orientation-${els.orientation.value} layout-${getPageLayout()}`;
     els.finalPaper.style.setProperty("--paper-width", `${layout.pageWidth}px`);
     els.finalPaper.style.setProperty("--paper-height", `${layout.pageHeight}px`);
     for (const side of ["top", "right", "bottom", "left"]) els.finalPaper.style.setProperty(`--paper-margin-${side}`, `${state.settings.margins[side]}cm`);
@@ -1992,15 +2981,18 @@ async function refreshDocumentPreview() {
     const html = await buildFinalPaperHtml();
     if (version !== state.documentRenderVersion) return;
     els.finalPaper.innerHTML = html;
+    positionPaperDividerLabels();
     $(".doc-preview").scrollTop = 0;
     fitDocumentZoom();
     updateDocumentPageSummary();
   } catch (error) {
     console.error(error);
     els.finalPaper.innerHTML = `<div class="paper-loading">${escapeHtml(error.message || "Sayfalar hazırlanamadı")}</div>`;
+    els.docPageStatus.textContent = "Sayfa: 0 / 0";
+    els.docInfoLine.textContent = "Önizleme hazırlanamadı";
     showToast("Sayfalar hazırlanamadı");
   } finally {
-    if (version === state.documentRenderVersion) setDocumentBusy(false);
+    if (version === state.documentRenderVersion) setDocumentBusy(!els.finalPaper.querySelector(".paper-page"));
   }
 }
 
@@ -2022,12 +3014,165 @@ function buildDocumentMeta() {
   const exam = state.examKind === "written" ? (els.writtenType.value === "custom" ? els.customExamTitle.value.trim() : els.writtenType.value) : els.descriptionField.value.trim();
   const group = state.documentGroup ? `${state.documentGroup} Kitapçığı` : (state.examKind !== "sheet" && !["Grup Yok", "2", "4"].includes(els.groupName.value) ? els.groupName.value : "");
   const items = [
-    els.schoolName.value.trim(), exam,
+    exam,
     els.className.value.trim() ? `Sınıf/Şube: ${els.className.value.trim()}` : "",
     !options.hideBooklet ? group : "",
     state.examKind !== "sheet" && els.includeTeacher.checked ? `Öğretmen: ${els.teacherName.value.trim() || "__________________"}` : "",
   ].filter(Boolean);
   return items.length ? `<section class="final-meta ${options.compactMeta ? "compact" : ""} ${options.centerMeta ? "centered" : ""}">${items.map((text) => `<span>${escapeHtml(text)}</span>`).join("")}</section>` : "";
+}
+
+function getPageLayout() {
+  const value = els.pageLayout.value;
+  return ["classic", "academic", "ribbon", "form", "minimal"].includes(value) ? value : "classic";
+}
+
+let layoutPreviewHideTimer;
+
+function updateLayoutPreviewSelection() {
+  const selected = getPageLayout();
+  els.layoutPreviewPopover.querySelectorAll("[data-preview-layout]").forEach((button) => {
+    const active = button.dataset.previewLayout === selected;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function positionLayoutPreview() {
+  if (els.layoutPreviewPopover.classList.contains("hidden")) return;
+  const anchor = els.paperLayoutField.getBoundingClientRect();
+  const popover = els.layoutPreviewPopover;
+  const width = Math.min(500, window.innerWidth - 24);
+  popover.style.width = `${width}px`;
+  let left = window.innerWidth >= 850 ? anchor.right + 12 : anchor.left;
+  left = Math.max(12, Math.min(left, window.innerWidth - width - 12));
+  const height = Math.min(popover.scrollHeight, window.innerHeight - 24);
+  let top = window.innerWidth >= 850 ? anchor.top : anchor.bottom + 8;
+  if (top + height > window.innerHeight - 12) top = anchor.top - height - 8;
+  top = Math.max(12, Math.min(top, window.innerHeight - height - 12));
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+}
+
+function showLayoutPreview() {
+  clearTimeout(layoutPreviewHideTimer);
+  updateLayoutPreviewSelection();
+  els.layoutPreviewPopover.classList.remove("hidden");
+  els.layoutPreviewToggle.setAttribute("aria-expanded", "true");
+  positionLayoutPreview();
+}
+
+function hideLayoutPreview() {
+  clearTimeout(layoutPreviewHideTimer);
+  els.layoutPreviewPopover.classList.add("hidden");
+  els.layoutPreviewToggle.setAttribute("aria-expanded", "false");
+}
+
+function scheduleHideLayoutPreview() {
+  clearTimeout(layoutPreviewHideTimer);
+  layoutPreviewHideTimer = setTimeout(() => {
+    if (document.activeElement !== els.layoutPreviewToggle && !els.layoutPreviewPopover.contains(document.activeElement)) hideLayoutPreview();
+  }, 180);
+}
+
+function bindLayoutPreview() {
+  els.layoutPreviewToggle.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "mouse") showLayoutPreview();
+  });
+  els.layoutPreviewToggle.addEventListener("pointerleave", scheduleHideLayoutPreview);
+  els.layoutPreviewToggle.addEventListener("focusout", scheduleHideLayoutPreview);
+  els.layoutPreviewToggle.addEventListener("click", () => {
+    showLayoutPreview();
+    els.layoutPreviewPopover.querySelector(".layout-preview-choice.active")?.focus();
+  });
+  els.layoutPreviewPopover.addEventListener("pointerenter", () => clearTimeout(layoutPreviewHideTimer));
+  els.layoutPreviewPopover.addEventListener("pointerleave", scheduleHideLayoutPreview);
+  els.layoutPreviewPopover.addEventListener("focusout", scheduleHideLayoutPreview);
+  els.layoutPreviewPopover.querySelectorAll("[data-preview-layout]").forEach((button) => {
+    button.addEventListener("click", () => {
+      els.pageLayout.value = button.dataset.previewLayout;
+      els.pageLayout.dispatchEvent(new Event("change", { bubbles: true }));
+      hideLayoutPreview();
+    });
+  });
+  els.pageLayout.addEventListener("change", updateLayoutPreviewSelection);
+  document.addEventListener("pointerdown", (event) => {
+    if (!els.paperLayoutField.contains(event.target) && !els.layoutPreviewPopover.contains(event.target)) hideLayoutPreview();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") hideLayoutPreview();
+  });
+  document.addEventListener("scroll", positionLayoutPreview, true);
+  window.addEventListener("resize", positionLayoutPreview);
+  updateLayoutPreviewSelection();
+}
+
+let paperLogoSourcePromise;
+
+function getPaperLogoSource() {
+  if (!paperLogoSourcePromise) {
+    paperLogoSourcePromise = (async () => {
+      let image = document.querySelector(".layout-preview-sheet img");
+      if (!image?.complete || !image.naturalWidth) {
+        const source = window.location.pathname.startsWith("/app/") ? "/aren-logo-navy.png" : "./aren-logo-navy.png";
+        image = await loadImageFromSrc(source);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext("2d").drawImage(image, 0, 0);
+      return canvas.toDataURL("image/png");
+    })().catch((error) => {
+      paperLogoSourcePromise = null;
+      throw new Error("Aren Academy logosu yüklenemedi. Sayfayı yeniden hazırlayın.", { cause: error });
+    });
+  }
+  return paperLogoSourcePromise;
+}
+
+function buildPaperHeaderHtml(layout, firstPage, logoSource) {
+  const title = escapeHtml(getDocumentTitle());
+  const school = els.schoolName.value.trim();
+  const schoolHtml = school ? `<span class="paper-school">${escapeHtml(school)}</span>` : "";
+  const brand = layout === "classic" ? "" : `<div class="paper-brand-rule"><span aria-hidden="true"></span><img class="paper-logo" src="${logoSource}" alt="Aren Academy" /></div>`;
+  const identity = layout === "form" && firstPage ? `<div class="paper-identity"><span>Adı Soyadı: __________________________</span><span>Sınıfı: ______</span><span>Numarası: ______</span></div>` : "";
+  return `<header class="paper-header${school ? " has-school" : ""}">${brand}<h1 class="final-title"><span>${title}</span></h1>${schoolHtml}${identity}</header>`;
+}
+
+function buildPaperDividersHtml(layout, columns) {
+  if (layout === "minimal" || columns < 2) return "";
+  return Array.from({ length: columns - 1 }, (_, index) => {
+    const brand = index === Math.floor((columns - 1) / 2) && ["academic", "ribbon"].includes(layout);
+    const gutterCenter = (index + 1) * 100 / columns;
+    const gutterOffset = ((index + 1) / columns - 0.5) * 18;
+    return `<div class="paper-divider${brand ? " branded" : ""}" style="left:calc(${gutterCenter}% + ${gutterOffset}px)" aria-hidden="true">${brand ? '<span class="paper-divider-label">AREN ACADEMY</span>' : ""}</div>`;
+  }).join("");
+}
+
+function positionPaperDividerLabels() {
+  els.finalPaper.querySelectorAll(".paper-content").forEach((content) => {
+    const label = content.querySelector(".paper-divider-label");
+    if (!label) return;
+    const height = content.clientHeight;
+    // The rotated label's vertical footprint is its unrotated width.
+    const halfLabel = label.offsetWidth / 2 + 8;
+    const occupied = Array.from(content.children)
+      .filter((child) => !child.classList.contains("final-questions") && !child.classList.contains("paper-divider"))
+      .map((child) => [child.offsetTop, child.offsetTop + child.offsetHeight])
+      .sort((a, b) => a[0] - b[0]);
+    const free = [];
+    let start = 0;
+    for (const [top, bottom] of occupied) {
+      if (top > start) free.push([start, top]);
+      start = Math.max(start, bottom);
+    }
+    if (start < height) free.push([start, height]);
+    const middle = height / 2;
+    const positions = free.filter(([a, b]) => b - a >= halfLabel * 2)
+      .map(([a, b]) => Math.max(a + halfLabel, Math.min(middle, b - halfLabel)));
+    if (!positions.length) { label.hidden = true; return; }
+    label.style.top = `${positions.reduce((best, pos) => Math.abs(pos - middle) < Math.abs(best - middle) ? pos : best)}px`;
+  });
 }
 
 function buildWatermarkHtml(layout) {
@@ -2045,30 +3190,34 @@ function buildWatermarkHtml(layout) {
 
 async function buildFinalPaperHtml() {
   const layout = getPaperLayoutMetrics();
-  const title = `<h1 class="final-title"><span>${escapeHtml(getDocumentTitle())}</span></h1>`;
+  const pageLayout = getPageLayout();
+  const logoSource = pageLayout === "classic" ? "" : await getPaperLogoSource();
+  const firstHeader = buildPaperHeaderHtml(pageLayout, true, logoSource);
+  const nextHeader = buildPaperHeaderHtml(pageLayout, false, logoSource);
   const meta = buildDocumentMeta();
   const measure = document.createElement("div");
-  measure.className = "print-measure";
+  measure.className = `print-measure final-paper layout-${pageLayout}`;
   document.body.appendChild(measure);
   try {
     await document.fonts.ready;
     const measureHtml = async (html, width) => {
       measure.style.width = `${width}px`;
       measure.innerHTML = html;
-      await Promise.all(Array.from(measure.querySelectorAll("img"), (img) => img.decode()));
+      await decodeDocumentImages(measure);
       const element = measure.firstElementChild;
       const css = getComputedStyle(element);
       return { height: element.getBoundingClientRect().height + parseFloat(css.marginTop || 0) + parseFloat(css.marginBottom || 0), element };
     };
-    const headerHeight = (await measureHtml(title, layout.contentWidth)).height;
+    const firstHeaderHeight = (await measureHtml(firstHeader, layout.contentWidth)).height;
+    const nextHeaderHeight = (await measureHtml(nextHeader, layout.contentWidth)).height;
     const metaHeight = meta ? (await measureHtml(meta, layout.contentWidth)).height : 0;
-    layout.firstPageHeight = layout.contentHeight - headerHeight - metaHeight - 18;
-    layout.nextPageHeight = layout.contentHeight - headerHeight - 18;
+    layout.firstPageHeight = layout.contentHeight - firstHeaderHeight - metaHeight - 18;
+    layout.nextPageHeight = layout.contentHeight - nextHeaderHeight - 18;
     if (layout.firstPageHeight < 70) throw new Error("Başlık ve açıklama çok uzun. Açıklamayı veya kenar boşluklarını kısaltın.");
     const items = await buildPrintableQuestionItems(layout, measureHtml);
     const pages = paginatePrintableItems(items, layout);
     const footerText = state.settings.printOptions.lineTextToggle ? state.settings.printOptions.lineTextValue : "";
-    return pages.map((page, index) => `<section class="paper-page" data-page="${index + 1}">${title}${index === 0 ? meta : ""}<div class="paper-content">${renderPrintablePageSections(page.sections, layout.columns)}</div>${buildWatermarkHtml(layout)}<footer>${footerText ? `<small>${escapeHtml(footerText)}</small>` : ""}<span>${index + 1}</span></footer></section>`).join("");
+    return pages.map((page, index) => `<section class="paper-page" data-page="${index + 1}">${index === 0 ? firstHeader : nextHeader}${index === 0 ? meta : ""}<div class="paper-content columns-${layout.columns}" style="min-height:${index === 0 ? layout.firstPageHeight : layout.nextPageHeight}px">${buildPaperDividersHtml(pageLayout, layout.columns)}${renderPrintablePageSections(page.sections, layout.columns)}</div>${buildWatermarkHtml(layout)}<footer>${footerText ? `<small>${escapeHtml(footerText)}</small>` : ""}<span>${index + 1}</span></footer></section>`).join("");
   } finally { measure.remove(); }
 }
 
@@ -2094,6 +3243,25 @@ async function buildPrintableQuestionItems(layout, measureHtml) {
       const content = q.kind === "manual" ? `<div class="printed-content">${q.html}</div>` : `<img src="${q.src}" alt="${escapeHtml(number)}. soru" />`;
       let html = `<article class="final-question ${q.expanded ? "expanded" : ""} ${q.asDescription ? "description" : ""}" data-question-id="${q.id}" style="--question-gap:${gapCss};--question-print-width:${printWidth}">${numberHtml}${content}</article>`;
       let result = await measureHtml(html, width);
+      const heightScale = getQuestionHeightPercent(q) / 100;
+      if (heightScale !== 1) {
+        const image = result.element.querySelector(":scope > img");
+        if (image) {
+          image.style.height = `${image.offsetHeight * heightScale}px`;
+          image.style.objectFit = "fill";
+        } else {
+          const contentNode = result.element.querySelector(".printed-content");
+          const box = document.createElement("div");
+          box.className = "printed-height-box";
+          box.style.height = `${contentNode.offsetHeight * heightScale}px`;
+          contentNode.before(box);
+          box.appendChild(contentNode);
+          contentNode.style.transform = `scaleY(${heightScale})`;
+          contentNode.style.transformOrigin = "top left";
+        }
+        html = result.element.outerHTML;
+        result = await measureHtml(html, width);
+      }
       // Fit only a source that is taller than a complete page.
       if (result.height > layout.nextPageHeight) {
         const available = Math.max(40, layout.nextPageHeight - gap * layout.pxPerMm - 40);
@@ -2102,6 +3270,10 @@ async function buildPrintableQuestionItems(layout, measureHtml) {
         else {
           const contentNode = result.element.querySelector(".printed-content");
           const canvas = await html2canvas(contentNode, { scale: 1.5, logging: false, backgroundColor: "#ffffff" });
+          if (contentNode.parentElement.classList.contains("printed-height-box")) {
+            contentNode.parentElement.style.height = "auto";
+            contentNode.style.transform = "none";
+          }
           contentNode.innerHTML = `<img src="${canvas.toDataURL("image/png")}" style="width:auto;max-width:100%;max-height:${available}px;object-fit:contain" alt="" />`;
         }
         html = result.element.outerHTML;
@@ -2114,21 +3286,28 @@ async function buildPrintableQuestionItems(layout, measureHtml) {
     const real = info.questions.filter((q) => q.loaded !== false && !q.asDescription);
     const sectionName = info.section.title ? ` · ${escapeHtml(info.section.title)}` : "";
     if (els.includeAnswerKey.checked) {
-      for (let i = 0; i < real.length; i += 40) {
-        const text = real.slice(i, i + 40).map((q) => `${numbers.get(q.id)}: ${q.answer || "-"}`).join("   ");
-        const html = `<section class="final-extra final-answer-key"><b>Cevap Anahtarı${sectionName}</b><p>${escapeHtml(text)}</p></section>`;
+      const perPage = 4 * clamp(Math.floor((layout.nextPageHeight - 44) / 20), 1, 20);
+      for (let i = 0; i < real.length; i += perPage) {
+        const columns = buildAnswerColumns(real.slice(i, i + perPage), (q) => `<div class="answer-key-row"><span>${escapeHtml(numbers.get(q.id))}.</span><strong>${escapeHtml(q.answer || "-")}</strong></div>`);
+        const html = `<section class="final-extra final-answer-key"><b>Cevap Anahtarı${sectionName}</b><div class="answer-columns">${columns}</div></section>`;
         items.push({ html, fullWidth: true, estimatedHeight: (await measureHtml(html, layout.contentWidth)).height });
       }
     }
     if (els.includeOptic.checked) {
-      for (let i = 0; i < real.length; i += 30) {
-        const rows = real.slice(i, i + 30).map((q) => `<div><span>${escapeHtml(numbers.get(q.id))}</span>${["A","B","C","D","E"].map((a) => `<em>${a}</em>`).join("")}</div>`).join("");
-        const html = `<section class="final-optic"><b>Optik Form${sectionName}</b>${rows}</section>`;
+      const perPage = 4 * clamp(Math.floor((layout.nextPageHeight - 88) / 23), 1, 30);
+      for (let i = 0; i < real.length; i += perPage) {
+        const columns = buildAnswerColumns(real.slice(i, i + perPage), (q) => `<div class="optic-row"><span>${escapeHtml(numbers.get(q.id))}</span>${["A", "B", "C", "D", "E"].map((a) => `<em>${a}</em>`).join("")}</div>`);
+        const html = `<section class="final-optic"><b>Optik Form${sectionName}</b><div class="optic-identity"><span>Adı Soyadı:</span><span class="optic-name-line"></span></div><div class="answer-columns">${columns}</div></section>`;
         items.push({ html, fullWidth: true, estimatedHeight: (await measureHtml(html, layout.contentWidth)).height });
       }
     }
   }
   return items;
+}
+
+function buildAnswerColumns(questions, renderRow) {
+  const rows = Math.ceil(questions.length / 4);
+  return Array.from({ length: 4 }, (_, index) => `<div class="answer-column">${questions.slice(index * rows, (index + 1) * rows).map(renderRow).join("")}</div>`).join("");
 }
 
 function createPrintPage(layout, index) {
@@ -2237,14 +3416,22 @@ async function downloadDocumentPdf() {
     showToast("PDF hazırlanıyor");
     const { filename, pdfBytes } = await createDocumentPdfFile();
     if (handle) {
-      const writable = await handle.createWritable();
-      await writable.write(new Blob([pdfBytes], { type: "application/pdf" }));
-      await writable.close();
-      showToast("PDF kaydedildi");
+      let writable;
+      try {
+        writable = await handle.createWritable();
+        await writable.write(new Blob([pdfBytes], { type: "application/pdf" }));
+        await writable.close();
+        showToast("PDF kaydedildi");
+      } catch (error) {
+        console.warn("PDF save failed; using browser download", error);
+        if (writable) await writable.abort().catch(() => {});
+        downloadFile(filename, "application/pdf", pdfBytes);
+        showToast("Klasöre kaydedilemedi; PDF tarayıcıdan indiriliyor");
+      }
     } else { downloadFile(filename, "application/pdf", pdfBytes); showToast("PDF indirildi"); }
   } catch (error) {
     if (error.name !== "AbortError") console.error(error);
-    showToast(error.name === "AbortError" ? "Kaydetme iptal edildi" : "PDF kaydedilemedi. Yeniden deneyin.");
+    showToast(error.name === "AbortError" ? "Kaydetme iptal edildi" : `PDF kaydedilemedi: ${error.message || "Yeniden deneyin."}`);
   } finally { setDocumentBusy(false); }
 }
 
@@ -2278,18 +3465,49 @@ async function renderFinalPaperToCanvases() {
 }
 
 async function renderPaperElementToCanvas(paper) {
-  await Promise.all(Array.from(paper.querySelectorAll("img"), (img) => img.decode()));
-  return html2canvas(paper, {
-    scale: 2, backgroundColor: "#ffffff", logging: false, width: paper.offsetWidth, height: paper.offsetHeight,
-    windowWidth: Math.max(1280, window.innerWidth), windowHeight: Math.max(1200, paper.offsetHeight),
-    onclone: (doc) => {
-      const finalPaper = doc.getElementById("finalPaper");
-      finalPaper.style.transform = "none";
-      finalPaper.style.zoom = "1";
-      doc.querySelectorAll(".doc-preview,.doc-body,.document-modal").forEach((el) => { el.style.overflow = "visible"; el.scrollTop = el.scrollLeft = 0; });
-      doc.querySelectorAll(".paper-page").forEach((el) => { el.style.boxShadow = "none"; });
-    },
-  });
+  await decodeDocumentImages(paper);
+  const width = paper.offsetWidth;
+  const height = paper.offsetHeight;
+  const windowWidth = Math.max(1280, window.innerWidth);
+  const windowHeight = Math.max(1200, height);
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  frame.style.cssText = `position:fixed;left:-20000px;top:0;width:${windowWidth}px;height:${windowHeight}px;border:0;pointer-events:none`;
+  const loaded = new Promise((resolve) => { frame.onload = resolve; });
+  frame.src = "about:blank";
+  document.body.appendChild(frame);
+  try {
+    await loaded;
+    const doc = frame.contentDocument;
+    doc.documentElement.style.cssText = document.documentElement.style.cssText;
+    const styles = doc.createElement("style");
+    // Reuse the loaded rules so expired sessions cannot replace styles with a login page.
+    styles.textContent = getExportStyles();
+    doc.head.appendChild(styles);
+    const wrapper = els.finalPaper.cloneNode(false);
+    wrapper.style.transform = "none";
+    wrapper.style.zoom = "1";
+    const target = paper.cloneNode(true);
+    target.style.boxShadow = "none";
+    wrapper.appendChild(target);
+    doc.body.appendChild(wrapper);
+    await doc.fonts.ready;
+    await decodeDocumentImages(target);
+    return await html2canvas(target, { scale: 2, backgroundColor: "#ffffff", logging: false, width, height, windowWidth, windowHeight });
+  } finally {
+    frame.remove();
+  }
+}
+
+async function decodeDocumentImages(root) {
+  await Promise.all(Array.from(root.querySelectorAll("img"), async (image) => {
+    try {
+      await image.decode();
+    } catch (error) {
+      throw new Error(`${image.alt || "Soru"} görseli açılamadı. İlgili görseli yeniden yükleyin.`, { cause: error });
+    }
+  }));
 }
 
 function loadImageFromSrc(src) {
@@ -2462,6 +3680,8 @@ function loadLocalDraft() {
 }
 
 function applyDraft(draft) {
+  state.selectedQuestionIds.clear();
+  state.selectionAnchorId = null;
   state.examKind = draft.examKind || "written";
   state.questions = Array.isArray(draft.questions) ? draft.questions : [];
   state.sections = Array.isArray(draft.sections)
@@ -2490,6 +3710,7 @@ function collectFields() {
   return {
     testTitle: els.testTitle.value,
     schoolName: els.schoolName.value,
+    pageLayout: getPageLayout(),
     writtenType: els.writtenType.value,
     customExamTitle: els.customExamTitle.value,
     teacherName: els.teacherName.value,
@@ -2513,6 +3734,7 @@ function fillFields(fields) {
     if (typeof value === "boolean") els[key].checked = value;
     else els[key].value = value;
   });
+  updateLayoutPreviewSelection();
 }
 
 function updateBadges() {
@@ -2532,6 +3754,7 @@ function closeModal(modal) {
   if (!modal) return;
   modal.classList.add("hidden");
   modal.setAttribute("aria-hidden", "true");
+  if (modal === els.cropTextModal) state.pendingCropTextPoint = null;
   if (modal === els.watermarkModal) els.watermarkToggle.checked = state.settings.watermark.enabled;
 }
 
@@ -2611,7 +3834,7 @@ function downloadFile(filename, type, content) {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 async function saveFileAs(filename, type, content, options = {}) {
