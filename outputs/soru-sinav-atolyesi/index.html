@@ -10,7 +10,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./aren-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./aren-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261216-3" />
+    <link rel="stylesheet" href="./styles.css?v=20261216-4" />
   </head>
   <body>
     <div class="app-shell">
@@ -676,6 +676,26 @@
         </div>
 
         <div class="editor-page-wrap">
+          <div id="editorContextBar" class="editor-context-bar hidden" role="toolbar" aria-label="Seçili öğe araçları">
+            <div id="editorTableActions" class="context-group hidden">
+              <span class="context-label">Tablo:</span>
+              <button type="button" data-table-action="add-row">+ Satır</button>
+              <button type="button" data-table-action="add-col">+ Sütun</button>
+              <button type="button" data-table-action="del-row">Satır Sil</button>
+              <button type="button" data-table-action="del-col">Sütun Sil</button>
+              <button type="button" data-table-action="del-table" class="danger-link">Tabloyu Sil</button>
+            </div>
+            <div id="editorImageActions" class="context-group hidden">
+              <span class="context-label">Çizim / Görsel:</span>
+              <button type="button" id="reeditDrawingBtn" class="hidden"><i data-lucide="pencil"></i>Çizimi Düzenle</button>
+              <button type="button" data-img-size="45%">Küçük</button>
+              <button type="button" data-img-size="70%">Orta</button>
+              <button type="button" data-img-size="100%">Tam</button>
+              <button type="button" data-img-align="left">Sola</button>
+              <button type="button" data-img-align="center">Ortala</button>
+              <button type="button" data-img-action="delete" class="danger-link">Sil</button>
+            </div>
+          </div>
           <article id="questionEditor" class="editor-page" contenteditable="true" data-placeholder="Sorunuzu buraya yazın... Tablo, kesir, sembol veya çizim eklemek için üst araç çubuğunu kullanın."></article>
         </div>
         <footer class="editor-footer">
@@ -710,6 +730,8 @@
             <label class="draw-check"><input id="drawingSnapToggle" type="checkbox" checked />Izgaraya yapıştır</label>
             <label class="draw-check"><input id="drawingShowGridToggle" type="checkbox" checked />Izgara</label>
             <div class="draw-history">
+              <button id="drawingDuplicateBtn" type="button" title="Seçili şekli çoğalt (Ctrl+D)" aria-label="Seçili şekli çoğalt" disabled><i data-lucide="copy"></i></button>
+              <button id="drawingDeleteSelectedBtn" type="button" title="Seçili şekli sil (Delete)" aria-label="Seçili şekli sil" disabled><i data-lucide="x-square"></i></button>
               <button id="drawingUndoBtn" type="button" title="Geri al (Ctrl+Z)" aria-label="Geri al" disabled><i data-lucide="undo-2"></i></button>
               <button id="drawingRedoBtn" type="button" title="Yinele (Ctrl+Y)" aria-label="Yinele" disabled><i data-lucide="redo-2"></i></button>
               <button id="drawingClearBtn" type="button" title="Tuvali temizle" aria-label="Tuvali temizle" disabled><i data-lucide="trash-2"></i></button>
@@ -719,6 +741,7 @@
         </header>
         <div class="drawing-body">
           <aside class="drawing-tools" aria-label="Çizim araçları">
+            <button data-tool="select" type="button" title="Seç, taşı ve boyutlandır (V)"><i data-lucide="move"></i><span>Taşı</span></button>
             <button data-tool="segment" class="active" type="button" title="Doğru parçası"><i data-lucide="slash"></i><span>Doğru</span></button>
             <button data-tool="arrow" type="button" title="Işın / Ok"><i data-lucide="arrow-up-right"></i><span>Ok</span></button>
             <button data-tool="rect" type="button" title="Dikdörtgen (Shift = Kare)"><i data-lucide="square"></i><span>Dörtgen</span></button>
@@ -754,13 +777,18 @@
             <div id="moreDrawingModal" class="more-drawing hidden">
               <header>Diğer Şekiller</header>
               <div class="more-grid">
+                <button data-tool="parallelogram" type="button"><span class="more-glyph">▱</span><span>Paralelkenar</span></button>
+                <button data-tool="trapezoid" type="button"><span class="more-glyph">⏢</span><span>Yamuk</span></button>
+                <button data-tool="pentagon" type="button"><i data-lucide="pentagon"></i><span>Beşgen</span></button>
+                <button data-tool="polygon" type="button"><i data-lucide="hexagon"></i><span>Altıgen</span></button>
                 <button data-tool="ellipse" type="button"><i data-lucide="circle"></i><span>Elips</span></button>
-                <button data-tool="polygon" type="button"><i data-lucide="hexagon"></i><span>Düzgün Çokgen</span></button>
                 <button data-tool="sector" type="button"><i data-lucide="pie-chart"></i><span>Daire Dilimi</span></button>
                 <button data-tool="arc" type="button"><i data-lucide="rotate-cw"></i><span>Yay</span></button>
-                <button data-tool="math" type="button"><span>√x</span><span>Matematiksel İfade</span></button>
+                <button data-tool="math" type="button"><span class="more-glyph">√x</span><span>Matematik İfadesi</span></button>
               </div>
-              <button id="closeMoreDrawingBtn" class="soft-action small" type="button">Kapat</button>
+              <div class="more-drawing-footer">
+                <button id="closeMoreDrawingBtn" class="soft-action small" type="button">Kapat</button>
+              </div>
             </div>
           </div>
         </div>
@@ -914,7 +942,7 @@
     <script src="./vendor/lucide.min.js"></script>
     <script src="./vendor/html2canvas.min.js"></script>
     <script src="./vendor/jspdf.umd.min.js"></script>
-    <script src="./app.js?v=20261216-3"></script>
+    <script src="./app.js?v=20261216-4"></script>
     <script>
       if ("serviceWorker" in navigator && window.isSecureContext) {
         window.addEventListener("load", () => {
