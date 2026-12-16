@@ -1,4 +1,4 @@
-const CACHE_NAME = "key-test-hazirlayici-20261216-2";
+const CACHE_NAME = "key-test-hazirlayici-20261216-3";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",

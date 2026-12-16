@@ -48,6 +48,20 @@ const state = {
   drawingDown: false,
   drawingStart: null,
   drawingTextArmed: false,
+  drawingItems: [],
+  drawingRedo: [],
+  drawingPreview: null,
+  drawingColor: "#111827",
+  drawingWidth: 2.5,
+  drawingDashed: false,
+  drawingSnap: true,
+  drawingShowGrid: true,
+  drawingExportGrid: false,
+  drawingPointIndex: 0,
+  drawingPendingTextPoint: null,
+  drawingActivePointerId: null,
+  savedEditorRange: null,
+  activeEqTab: "frac",
   imageTarget: "question",
   settings: {
     accentColor: "#0f2f57",
@@ -206,11 +220,15 @@ const els = {
   marginsOkBtn: $("#marginsOkBtn"),
   editorModal: $("#editorModal"),
   closeEditorBtn: $("#closeEditorBtn"),
+  editorWordStats: $("#editorWordStats"),
   toolsMenuBtn: $("#toolsMenuBtn"),
   toolsDropdown: $("#toolsDropdown"),
   insertEquationBtn: $("#insertEquationBtn"),
   openDrawingBtn: $("#openDrawingBtn"),
+  insertChoices4Btn: $("#insertChoices4Btn"),
+  insertChoices5Btn: $("#insertChoices5Btn"),
   wordCountBtn: $("#wordCountBtn"),
+  clearEditorBtn: $("#clearEditorBtn"),
   questionEditor: $("#questionEditor"),
   editorFont: $("#editorFont"),
   editorSize: $("#editorSize"),
@@ -219,11 +237,42 @@ const els = {
   insertSigmaBtn: $("#insertSigmaBtn"),
   insertOmegaBtn: $("#insertOmegaBtn"),
   insertSymbolBtn: $("#insertSymbolBtn"),
+  tablePickerPopover: $("#tablePickerPopover"),
+  tableGridPicker: $("#tableGridPicker"),
+  tableGridLabel: $("#tableGridLabel"),
+  tableRowsInput: $("#tableRowsInput"),
+  tableColsInput: $("#tableColsInput"),
+  tableHeaderToggle: $("#tableHeaderToggle"),
+  confirmInsertTableBtn: $("#confirmInsertTableBtn"),
+  equationPickerPopover: $("#equationPickerPopover"),
+  eqNumInput: $("#eqNumInput"),
+  eqDenInput: $("#eqDenInput"),
+  eqRootDegInput: $("#eqRootDegInput"),
+  eqRootValInput: $("#eqRootValInput"),
+  eqBaseInput: $("#eqBaseInput"),
+  eqSupInput: $("#eqSupInput"),
+  eqSubInput: $("#eqSubInput"),
+  eqLivePreview: $("#eqLivePreview"),
+  confirmInsertEquationBtn: $("#confirmInsertEquationBtn"),
+  symbolPickerPopover: $("#symbolPickerPopover"),
   editorQuestionType: $("#editorQuestionType"),
   uploadEditorQuestionBtn: $("#uploadEditorQuestionBtn"),
   drawingModal: $("#drawingModal"),
   drawingCanvas: $("#drawingCanvas"),
   drawingHint: $("#drawingHint"),
+  drawingDashedToggle: $("#drawingDashedToggle"),
+  drawingSnapToggle: $("#drawingSnapToggle"),
+  drawingShowGridToggle: $("#drawingShowGridToggle"),
+  drawingUndoBtn: $("#drawingUndoBtn"),
+  drawingRedoBtn: $("#drawingRedoBtn"),
+  drawingClearBtn: $("#drawingClearBtn"),
+  drawingItemCount: $("#drawingItemCount"),
+  drawingExportGridToggle: $("#drawingExportGridToggle"),
+  cancelDrawingFooterBtn: $("#cancelDrawingFooterBtn"),
+  drawingTextPopover: $("#drawingTextPopover"),
+  drawingTextInput: $("#drawingTextInput"),
+  confirmDrawingTextBtn: $("#confirmDrawingTextBtn"),
+  cancelDrawingTextBtn: $("#cancelDrawingTextBtn"),
   moreDrawingBtn: $("#moreDrawingBtn"),
   moreDrawingModal: $("#moreDrawingModal"),
   closeMoreDrawingBtn: $("#closeMoreDrawingBtn"),
@@ -265,6 +314,10 @@ async function init() {
   }
 
   bindEvents();
+  buildTableGridPicker();
+  updateEquationPreview();
+  updateEditorWordStats();
+  updateDrawingControlsUi();
   updateCropModeUi();
   applyExamMode();
   renderQuestionGrid();
@@ -460,60 +513,202 @@ function bindEvents() {
     button.addEventListener("click", () => closeModal(button.closest(".overlay")));
   });
 
-  els.closeEditorBtn.addEventListener("click", () => closeModal(els.editorModal));
-  els.toolsMenuBtn.addEventListener("click", () => els.toolsDropdown.classList.toggle("hidden"));
-  els.insertEquationBtn.addEventListener("click", () => {
-    const value = prompt("Denklem", "√x");
-    if (value) insertEditorHtml(`<span class="math-expression">${escapeHtml(value)}</span>`);
-    els.toolsDropdown.classList.add("hidden");
+  els.closeEditorBtn.addEventListener("click", () => {
+    closeEditorPopovers();
+    closeModal(els.editorModal);
+  });
+  els.toolsMenuBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const opening = els.toolsDropdown.classList.contains("hidden");
+    closeEditorPopovers();
+    els.toolsDropdown.classList.toggle("hidden", !opening);
+    els.toolsMenuBtn.setAttribute("aria-expanded", String(opening));
+  });
+  els.insertEquationBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    saveEditorSelection();
+    toggleEditorPopover(els.equationPickerPopover, els.insertEquationBtn);
   });
   els.openDrawingBtn.addEventListener("click", () => {
-    els.toolsDropdown.classList.add("hidden");
-    redrawDrawingCanvas();
-    openModal(els.drawingModal);
+    saveEditorSelection();
+    closeEditorPopovers();
+    openDrawingStudio();
   });
+  els.insertChoices4Btn.addEventListener("click", () => insertChoiceTemplate(4));
+  els.insertChoices5Btn.addEventListener("click", () => insertChoiceTemplate(5));
   els.wordCountBtn.addEventListener("click", () => {
     const text = stripHtml(els.questionEditor.innerHTML).trim();
     const count = text ? text.split(/\s+/).length : 0;
-    showToast(`${count} kelime`);
-    els.toolsDropdown.classList.add("hidden");
+    showToast(`${count} kelime, ${text.length} karakter`);
+    closeEditorPopovers();
+  });
+  els.clearEditorBtn.addEventListener("click", () => {
+    els.questionEditor.innerHTML = "";
+    state.savedEditorRange = null;
+    updateEditorWordStats();
+    closeEditorPopovers();
+    els.questionEditor.focus();
+  });
+  ["keyup", "mouseup", "blur"].forEach((evName) => {
+    els.questionEditor.addEventListener(evName, saveEditorSelection);
+  });
+  els.questionEditor.addEventListener("input", () => {
+    saveEditorSelection();
+    updateEditorWordStats();
   });
   els.editorModal.querySelectorAll("[data-command]").forEach((button) => {
-    button.addEventListener("click", () => document.execCommand(button.dataset.command, false, null));
+    button.addEventListener("click", () => {
+      els.questionEditor.focus();
+      document.execCommand(button.dataset.command, false, null);
+      saveEditorSelection();
+      updateEditorWordStats();
+    });
   });
-  els.editorFont.addEventListener("change", () => document.execCommand("fontName", false, els.editorFont.value));
+  els.editorFont.addEventListener("change", () => {
+    els.questionEditor.focus();
+    document.execCommand("fontName", false, els.editorFont.value);
+    saveEditorSelection();
+  });
   els.editorSize.addEventListener("change", () => {
     const px = Number.parseInt(els.editorSize.value, 10) || 12;
+    els.questionEditor.focus();
     document.execCommand("fontSize", false, "3");
     els.questionEditor.querySelectorAll("font[size='3']").forEach((font) => {
       font.removeAttribute("size");
       font.style.fontSize = `${px}px`;
     });
+    saveEditorSelection();
   });
   els.insertImageBtn.addEventListener("click", () => {
+    saveEditorSelection();
+    closeEditorPopovers();
     state.imageTarget = "editor";
     openFilePicker(els.imageInput);
   });
-  els.insertTableBtn.addEventListener("click", () => {
-    insertEditorHtml(
-      '<table class="editor-insert-table"><tr><td></td><td></td></tr><tr><td></td><td></td></tr></table>',
-    );
+  els.insertTableBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    saveEditorSelection();
+    toggleEditorPopover(els.tablePickerPopover, els.insertTableBtn);
   });
-  els.insertSigmaBtn.addEventListener("click", () => insertEditorHtml("Σ"));
-  els.insertOmegaBtn.addEventListener("click", () => insertEditorHtml("Ω"));
-  els.insertSymbolBtn.addEventListener("click", () => insertEditorHtml("☺"));
+  els.confirmInsertTableBtn.addEventListener("click", () => {
+    insertCustomTable(els.tableRowsInput.value, els.tableColsInput.value, els.tableHeaderToggle.checked);
+  });
+  [els.tableRowsInput, els.tableColsInput].forEach((input) => {
+    input.addEventListener("input", () => {
+      const r = clamp(Number.parseInt(els.tableRowsInput.value, 10) || 1, 1, 12);
+      const c = clamp(Number.parseInt(els.tableColsInput.value, 10) || 1, 1, 10);
+      highlightTableGrid(r, c);
+    });
+  });
+  els.insertSigmaBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    saveEditorSelection();
+    toggleEditorPopover(els.equationPickerPopover, els.insertSigmaBtn);
+  });
+  els.insertOmegaBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    saveEditorSelection();
+    toggleEditorPopover(els.symbolPickerPopover, els.insertOmegaBtn);
+  });
+  els.insertSymbolBtn.addEventListener("click", () => {
+    saveEditorSelection();
+    insertChoiceTemplate(4);
+  });
+  els.equationPickerPopover.querySelectorAll("[data-eq-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => setEquationTab(tab.dataset.eqTab));
+  });
+  [els.eqNumInput, els.eqDenInput, els.eqRootDegInput, els.eqRootValInput, els.eqBaseInput, els.eqSupInput, els.eqSubInput].forEach((input) => {
+    input.addEventListener("input", updateEquationPreview);
+  });
+  els.equationPickerPopover.querySelectorAll("[data-eq-preset]").forEach((button) => {
+    button.addEventListener("click", () => insertEditorHtml(`<span class="math-expression">${escapeHtml(button.dataset.eqPreset)}</span>&nbsp;`));
+  });
+  els.confirmInsertEquationBtn.addEventListener("click", () => {
+    const html = buildEquationHtml();
+    if (html) insertEditorHtml(`${html}&nbsp;`);
+  });
+  els.symbolPickerPopover.querySelectorAll("[data-insert-symbol]").forEach((button) => {
+    button.addEventListener("click", () => insertEditorHtml(escapeHtml(button.dataset.insertSymbol)));
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!els.editorModal.classList.contains("hidden") && !event.target.closest(".editor-popover, .menu-wrap, #insertTableBtn, #insertSigmaBtn, #insertOmegaBtn, #insertEquationBtn")) {
+      closeEditorPopovers();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      if (!els.drawingTextPopover.classList.contains("hidden")) closeDrawingTextPopover();
+      else if (!els.moreDrawingModal.classList.contains("hidden")) els.moreDrawingModal.classList.add("hidden");
+      else if (!els.editorModal.classList.contains("hidden")) closeEditorPopovers();
+    }
+    if (!els.drawingModal.classList.contains("hidden") && (event.ctrlKey || event.metaKey) && document.activeElement !== els.drawingTextInput) {
+      if (event.key.toLowerCase() === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undoDrawing();
+      } else if (event.key.toLowerCase() === "y" || (event.key.toLowerCase() === "z" && event.shiftKey)) {
+        event.preventDefault();
+        redoDrawing();
+      }
+    }
+  });
   els.uploadEditorQuestionBtn.addEventListener("click", uploadEditorQuestion);
 
   els.drawingModal.querySelectorAll("[data-tool]").forEach((button) => {
     button.addEventListener("click", () => setDrawingTool(button.dataset.tool));
   });
+  els.drawingModal.querySelectorAll("[data-draw-color]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.drawingColor = button.dataset.drawColor;
+      els.drawingModal.querySelectorAll("[data-draw-color]").forEach((item) => item.classList.toggle("active", item === button));
+    });
+  });
+  els.drawingModal.querySelectorAll("[data-draw-width]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.drawingWidth = Number(button.dataset.drawWidth) || 2.5;
+      els.drawingModal.querySelectorAll("[data-draw-width]").forEach((item) => item.classList.toggle("active", item === button));
+    });
+  });
+  els.drawingDashedToggle.addEventListener("click", () => {
+    state.drawingDashed = !state.drawingDashed;
+    els.drawingDashedToggle.classList.toggle("active", state.drawingDashed);
+    els.drawingDashedToggle.setAttribute("aria-pressed", String(state.drawingDashed));
+  });
+  els.drawingSnapToggle.addEventListener("change", () => {
+    state.drawingSnap = els.drawingSnapToggle.checked;
+  });
+  els.drawingShowGridToggle.addEventListener("change", () => {
+    state.drawingShowGrid = els.drawingShowGridToggle.checked;
+    redrawDrawingCanvas();
+  });
+  els.drawingExportGridToggle.addEventListener("change", () => {
+    state.drawingExportGrid = els.drawingExportGridToggle.checked;
+  });
+  els.drawingUndoBtn.addEventListener("click", undoDrawing);
+  els.drawingRedoBtn.addEventListener("click", redoDrawing);
+  els.drawingClearBtn.addEventListener("click", clearDrawing);
+  els.drawingTextPopover.querySelectorAll("[data-draw-chip]").forEach((button) => {
+    button.addEventListener("click", () => {
+      els.drawingTextInput.value += button.dataset.drawChip;
+      els.drawingTextInput.focus();
+    });
+  });
+  els.confirmDrawingTextBtn.addEventListener("click", commitDrawingText);
+  els.cancelDrawingTextBtn.addEventListener("click", closeDrawingTextPopover);
+  els.drawingTextInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitDrawingText();
+    }
+  });
   els.moreDrawingBtn.addEventListener("click", () => els.moreDrawingModal.classList.remove("hidden"));
   els.closeMoreDrawingBtn.addEventListener("click", () => els.moreDrawingModal.classList.add("hidden"));
   els.closeDrawingBtn.addEventListener("click", () => closeModal(els.drawingModal));
+  els.cancelDrawingFooterBtn.addEventListener("click", () => closeModal(els.drawingModal));
   els.insertDrawingBtn.addEventListener("click", insertDrawingIntoEditor);
   els.drawingCanvas.addEventListener("pointerdown", startDrawing);
   els.drawingCanvas.addEventListener("pointermove", moveDrawing);
   els.drawingCanvas.addEventListener("pointerup", finishDrawing);
+  els.drawingCanvas.addEventListener("pointercancel", finishDrawing);
 
   els.closeDocumentBtn.addEventListener("click", () => closeModal(els.documentModal));
   els.docZoomOutBtn.addEventListener("click", () => setDocumentZoom(state.docZoom - 0.1));
@@ -1948,7 +2143,7 @@ async function importImagesAsQuestions(event) {
   if (state.imageTarget === "editor") {
     for (const file of files) {
       const src = await fileToDataUrl(file);
-      document.execCommand("insertHTML", false, `<img src="${src}" style="max-width:100%;display:block;margin:8px 0" />`);
+      insertEditorHtml(`<img src="${src}" class="editor-drawing-img" alt="Eklenen görsel" />`);
     }
     state.imageTarget = "question";
   } else {
@@ -2712,14 +2907,193 @@ function updateWatermarkType() {
 }
 
 function openEditor() {
+  closeEditorPopovers();
   openModal(els.editorModal);
+  updateEditorWordStats();
   setTimeout(() => els.questionEditor.focus(), 50);
+}
+
+function saveEditorSelection() {
+  const selection = window.getSelection();
+  if (!selection || !selection.rangeCount) return;
+  const range = selection.getRangeAt(0);
+  if (els.questionEditor.contains(range.commonAncestorContainer)) {
+    state.savedEditorRange = range.cloneRange();
+  }
+}
+
+function restoreEditorSelection() {
+  const selection = window.getSelection();
+  if (!selection) return;
+  selection.removeAllRanges();
+  if (state.savedEditorRange && els.questionEditor.contains(state.savedEditorRange.commonAncestorContainer)) {
+    selection.addRange(state.savedEditorRange);
+    return;
+  }
+  const range = document.createRange();
+  range.selectNodeContents(els.questionEditor);
+  range.collapse(false);
+  selection.addRange(range);
+  state.savedEditorRange = range;
+}
+
+function closeEditorPopovers(except = null) {
+  [els.tablePickerPopover, els.equationPickerPopover, els.symbolPickerPopover, els.toolsDropdown].forEach((panel) => {
+    if (panel && panel !== except) panel.classList.add("hidden");
+  });
+  [
+    [els.toolsMenuBtn, els.toolsDropdown],
+    [els.insertTableBtn, els.tablePickerPopover],
+    [els.insertSigmaBtn, els.equationPickerPopover],
+    [els.insertEquationBtn, els.equationPickerPopover],
+    [els.insertOmegaBtn, els.symbolPickerPopover],
+  ].forEach(([btn, panel]) => {
+    if (btn && panel) btn.setAttribute("aria-expanded", String(!panel.classList.contains("hidden")));
+  });
+}
+
+function toggleEditorPopover(popover, trigger) {
+  const opening = popover.classList.contains("hidden");
+  closeEditorPopovers();
+  if (!opening) return;
+  popover.classList.remove("hidden");
+  const modal = els.editorModal.querySelector(".editor-modal");
+  const modalRect = modal.getBoundingClientRect();
+  const trigRect = trigger.getBoundingClientRect();
+  const popWidth = popover.offsetWidth || 280;
+  const top = Math.max(54, trigRect.bottom - modalRect.top + 6);
+  const left = clamp(trigRect.left - modalRect.left, 12, Math.max(12, modalRect.width - popWidth - 12));
+  popover.style.top = `${top}px`;
+  popover.style.left = `${left}px`;
+  trigger.setAttribute("aria-expanded", "true");
+  if (popover === els.equationPickerPopover) updateEquationPreview();
+}
+
+function highlightTableGrid(rows, cols) {
+  els.tableGridLabel.textContent = `${rows} × ${cols} Tablo`;
+  els.tableGridPicker.querySelectorAll(".table-grid-cell").forEach((cell) => {
+    const r = Number(cell.dataset.row);
+    const c = Number(cell.dataset.col);
+    cell.classList.toggle("active", r <= rows && c <= cols);
+  });
+}
+
+function buildTableGridPicker() {
+  if (!els.tableGridPicker || els.tableGridPicker.childElementCount) return;
+  const maxRows = 6;
+  const maxCols = 8;
+  for (let r = 1; r <= maxRows; r++) {
+    for (let c = 1; c <= maxCols; c++) {
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "table-grid-cell";
+      cell.dataset.row = String(r);
+      cell.dataset.col = String(c);
+      cell.setAttribute("aria-label", `${r} satır ${c} sütun`);
+      cell.addEventListener("pointerenter", () => {
+        els.tableRowsInput.value = String(r);
+        els.tableColsInput.value = String(c);
+        highlightTableGrid(r, c);
+      });
+      cell.addEventListener("click", () => {
+        insertCustomTable(r, c, els.tableHeaderToggle.checked);
+      });
+      els.tableGridPicker.appendChild(cell);
+    }
+  }
+  highlightTableGrid(3, 3);
+}
+
+function insertCustomTable(rowsInput, colsInput, withHeader) {
+  const rows = clamp(Number.parseInt(rowsInput, 10) || 3, 1, 12);
+  const cols = clamp(Number.parseInt(colsInput, 10) || 3, 1, 10);
+  const headCells = Array.from({ length: cols }, (_, i) => `<th>Başlık ${i + 1}</th>`).join("");
+  const bodyRow = `<tr>${Array.from({ length: cols }, () => "<td><br></td>").join("")}</tr>`;
+  const thead = withHeader ? `<thead><tr>${headCells}</tr></thead>` : "";
+  const tbody = `<tbody>${bodyRow.repeat(rows)}</tbody>`;
+  insertEditorHtml(`<table class="editor-insert-table">${thead}${tbody}</table><p><br></p>`);
+}
+
+function setEquationTab(tab) {
+  state.activeEqTab = tab;
+  els.equationPickerPopover.querySelectorAll("[data-eq-tab]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.eqTab === tab);
+  });
+  els.equationPickerPopover.querySelectorAll("[data-eq-panel]").forEach((panel) => {
+    panel.classList.toggle("hidden", panel.dataset.eqPanel !== tab);
+  });
+  els.confirmInsertEquationBtn.classList.toggle("hidden", tab === "presets");
+  updateEquationPreview();
+}
+
+function buildEquationHtml() {
+  if (state.activeEqTab === "frac") {
+    const num = escapeHtml(els.eqNumInput.value.trim() || "a");
+    const den = escapeHtml(els.eqDenInput.value.trim() || "b");
+    return `<span class="math-frac"><span class="math-num">${num}</span><span class="math-den">${den}</span></span>`;
+  }
+  if (state.activeEqTab === "root") {
+    const deg = els.eqRootDegInput.value.trim();
+    const val = escapeHtml(els.eqRootValInput.value.trim() || "x");
+    const sup = deg && deg !== "2" ? `<sup>${escapeHtml(deg)}</sup>` : "";
+    return `<span class="math-root">${sup}√<span class="math-radicand">${val}</span></span>`;
+  }
+  if (state.activeEqTab === "power") {
+    const base = escapeHtml(els.eqBaseInput.value.trim() || "x");
+    const sup = els.eqSupInput.value.trim();
+    const sub = els.eqSubInput.value.trim();
+    return `<span class="math-expression">${base}${sup ? `<sup>${escapeHtml(sup)}</sup>` : ""}${sub ? `<sub>${escapeHtml(sub)}</sub>` : ""}</span>`;
+  }
+  return "";
+}
+
+function updateEquationPreview() {
+  if (!els.eqLivePreview) return;
+  els.eqLivePreview.innerHTML = buildEquationHtml() || '<span class="muted-eq">Hazır ifadeden birine tıklayın</span>';
+}
+
+function insertChoiceTemplate(count) {
+  const letters = ["A", "B", "C", "D", "E"].slice(0, count);
+  const items = letters.map((letter) => `<p><b>${letter})</b> &nbsp;</p>`).join("");
+  insertEditorHtml(`<div class="editor-choice-list">${items}</div><p><br></p>`);
+}
+
+function updateEditorWordStats() {
+  if (!els.editorWordStats) return;
+  const text = stripHtml(els.questionEditor.innerHTML).replace(/\u00a0/g, " ").trim();
+  const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+  els.editorWordStats.textContent = `${words} kelime · ${text.length} karakter`;
 }
 
 function insertEditorHtml(html) {
   openModal(els.editorModal);
   els.questionEditor.focus();
-  document.execCommand("insertHTML", false, html);
+  restoreEditorSelection();
+  let inserted = false;
+  try {
+    inserted = document.execCommand("insertHTML", false, html);
+  } catch {}
+  if (!inserted) {
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : document.createRange();
+    if (!els.questionEditor.contains(range.commonAncestorContainer)) {
+      range.selectNodeContents(els.questionEditor);
+      range.collapse(false);
+    }
+    range.deleteContents();
+    const fragment = range.createContextualFragment(html);
+    const lastNode = fragment.lastChild;
+    range.insertNode(fragment);
+    if (lastNode) {
+      range.setStartAfter(lastNode);
+      range.collapse(true);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+  }
+  saveEditorSelection();
+  updateEditorWordStats();
+  closeEditorPopovers();
 }
 
 function uploadEditorQuestion() {
@@ -2742,10 +3116,24 @@ function uploadEditorQuestion() {
     createdAt: new Date().toISOString(),
   });
   els.questionEditor.innerHTML = "";
+  state.savedEditorRange = null;
+  updateEditorWordStats();
+  closeEditorPopovers();
   closeModal(els.editorModal);
   renderQuestionGrid();
   updateBadges();
   showToast("Editörden soru yüklendi");
+}
+
+function openDrawingStudio() {
+  state.drawingPreview = null;
+  state.drawingDown = false;
+  state.drawingStart = null;
+  closeDrawingTextPopover();
+  els.moreDrawingModal.classList.add("hidden");
+  updateDrawingControlsUi();
+  redrawDrawingCanvas();
+  openModal(els.drawingModal);
 }
 
 function setDrawingTool(tool) {
@@ -2754,171 +3142,503 @@ function setDrawingTool(tool) {
     button.classList.toggle("active", button.dataset.tool === tool);
   });
   els.moreDrawingModal.classList.add("hidden");
+  closeDrawingTextPopover();
   state.drawingTextArmed = tool === "text" || tool === "math";
-  els.drawingHint.textContent = state.drawingTextArmed
-    ? "Önce yazılacak metnin konumunu belirleyin."
-    : "Şekli yerleştirmek için çizim alanına tıklayın.";
+  if (state.drawingTextArmed) els.drawingHint.textContent = "Metin yerleştirmek için tuvalde istediğiniz noktaya tıklayın";
+  else if (tool === "point") els.drawingHint.textContent = "Harfli nokta (A, B, C...) koymak için tuvale tıklayın";
+  else if (tool === "free") els.drawingHint.textContent = "Serbest çizim yapmak için basılı tutup sürükleyin";
+  else els.drawingHint.textContent = "Canlı önizleme için basılı tutup sürükleyin · Shift: kare / 15° açı";
+}
+
+function updateDrawingControlsUi() {
+  if (els.drawingUndoBtn) els.drawingUndoBtn.disabled = state.drawingItems.length === 0;
+  if (els.drawingRedoBtn) els.drawingRedoBtn.disabled = state.drawingRedo.length === 0;
+  if (els.drawingClearBtn) els.drawingClearBtn.disabled = state.drawingItems.length === 0;
+  if (els.drawingItemCount) els.drawingItemCount.textContent = `${state.drawingItems.length} nesne`;
+}
+
+function undoDrawing() {
+  if (!state.drawingItems.length) return;
+  const removed = state.drawingItems.pop();
+  state.drawingRedo.push(removed);
+  if (removed?.type === "point" && state.drawingPointIndex > 0) state.drawingPointIndex -= 1;
+  updateDrawingControlsUi();
+  redrawDrawingCanvas();
+}
+
+function redoDrawing() {
+  if (!state.drawingRedo.length) return;
+  const restored = state.drawingRedo.pop();
+  state.drawingItems.push(restored);
+  if (restored?.type === "point") state.drawingPointIndex += 1;
+  updateDrawingControlsUi();
+  redrawDrawingCanvas();
+}
+
+function clearDrawing() {
+  if (!state.drawingItems.length) return;
+  state.drawingItems = [];
+  state.drawingRedo = [];
+  state.drawingPreview = null;
+  state.drawingPointIndex = 0;
+  closeDrawingTextPopover();
+  updateDrawingControlsUi();
+  redrawDrawingCanvas();
+}
+
+function openDrawingTextPopover(point) {
+  state.drawingPendingTextPoint = point;
+  const stageRect = els.drawingCanvas.parentElement.getBoundingClientRect();
+  const canvasRect = els.drawingCanvas.getBoundingClientRect();
+  const screenX = canvasRect.left - stageRect.left + (point.x / els.drawingCanvas.width) * canvasRect.width;
+  const screenY = canvasRect.top - stageRect.top + (point.y / els.drawingCanvas.height) * canvasRect.height;
+  els.drawingTextPopover.classList.remove("hidden");
+  const popW = els.drawingTextPopover.offsetWidth || 260;
+  const popH = els.drawingTextPopover.offsetHeight || 120;
+  els.drawingTextPopover.style.left = `${clamp(screenX, 12, Math.max(12, stageRect.width - popW - 12))}px`;
+  els.drawingTextPopover.style.top = `${clamp(screenY, 12, Math.max(12, stageRect.height - popH - 12))}px`;
+  els.drawingTextInput.value = "";
+  els.drawingTextInput.placeholder = state.drawingTool === "math" ? "Örn: √x, x², α" : "Örn: A, 12 cm, 90°";
+  setTimeout(() => els.drawingTextInput.focus(), 20);
+}
+
+function closeDrawingTextPopover() {
+  state.drawingPendingTextPoint = null;
+  if (els.drawingTextPopover) els.drawingTextPopover.classList.add("hidden");
+}
+
+function commitDrawingText() {
+  const text = els.drawingTextInput.value.trim();
+  const point = state.drawingPendingTextPoint;
+  closeDrawingTextPopover();
+  if (!text || !point) return;
+  state.drawingItems.push({
+    type: state.drawingTool === "math" ? "math" : "text",
+    x: point.x,
+    y: point.y,
+    text,
+    color: state.drawingColor,
+    size: 22,
+  });
+  state.drawingRedo = [];
+  updateDrawingControlsUi();
+  redrawDrawingCanvas();
+}
+
+function constrainDrawingEnd(start, end, tool, shiftKey) {
+  if (!shiftKey) return end;
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  if (tool === "segment" || tool === "arrow") {
+    const len = Math.hypot(dx, dy);
+    const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) * (Math.PI / 12);
+    return { x: start.x + Math.cos(angle) * len, y: start.y + Math.sin(angle) * len };
+  }
+  if (tool === "rect" || tool === "ellipse" || tool === "rightTriangle") {
+    const side = Math.max(Math.abs(dx), Math.abs(dy));
+    return { x: start.x + (dx < 0 ? -side : side), y: start.y + (dy < 0 ? -side : side) };
+  }
+  return end;
 }
 
 function startDrawing(event) {
-  const point = drawingPoint(event);
-  state.drawingDown = true;
-  state.drawingStart = point;
+  if (event.button !== 0 || !event.isPrimary) return;
+  els.moreDrawingModal.classList.add("hidden");
+  if (!els.drawingTextPopover.classList.contains("hidden")) closeDrawingTextPopover();
+  const point = drawingPoint(event, { applySnap: state.drawingTool !== "free" });
   if (state.drawingTool === "point") {
-    drawPoint(point.x, point.y);
-    state.drawingDown = false;
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const idx = state.drawingPointIndex;
+    const label = alphabet[idx % alphabet.length] + (idx >= alphabet.length ? String(Math.floor(idx / alphabet.length)) : "");
+    state.drawingPointIndex += 1;
+    state.drawingItems.push({ type: "point", x: point.x, y: point.y, label, color: state.drawingColor });
+    state.drawingRedo = [];
+    updateDrawingControlsUi();
+    redrawDrawingCanvas();
+    return;
   }
   if (state.drawingTool === "text" || state.drawingTool === "math") {
-    const text = prompt(state.drawingTool === "math" ? "Matematiksel ifade" : "Metin", state.drawingTool === "math" ? "√x" : "A");
-    if (text) drawText(point.x, point.y, text);
-    state.drawingDown = false;
+    openDrawingTextPopover(point);
+    return;
   }
+  state.drawingDown = true;
+  state.drawingStart = point;
+  state.drawingActivePointerId = event.pointerId;
+  state.drawingPreview = {
+    type: state.drawingTool,
+    start: point,
+    end: point,
+    points: state.drawingTool === "free" ? [point] : undefined,
+    color: state.drawingColor,
+    width: state.drawingWidth,
+    dashed: state.drawingDashed,
+  };
+  try { els.drawingCanvas.setPointerCapture?.(event.pointerId); } catch {}
+  redrawDrawingCanvas();
 }
 
-function moveDrawing() {
-  if (!state.drawingDown) return;
+function moveDrawing(event) {
+  if (!state.drawingDown || !state.drawingStart || !state.drawingPreview) return;
+  const rawPoint = drawingPoint(event, { applySnap: state.drawingTool !== "free" });
+  if (state.drawingTool === "free") {
+    const pts = state.drawingPreview.points;
+    const last = pts[pts.length - 1];
+    if (!last || Math.hypot(rawPoint.x - last.x, rawPoint.y - last.y) >= 2) {
+      pts.push(rawPoint);
+    }
+  } else {
+    const end = constrainDrawingEnd(state.drawingStart, rawPoint, state.drawingTool, event.shiftKey);
+    state.drawingPreview.end = end;
+    const dx = Math.round(Math.abs(end.x - state.drawingStart.x));
+    const dy = Math.round(Math.abs(end.y - state.drawingStart.y));
+    const len = Math.round(Math.hypot(dx, dy));
+    els.drawingHint.textContent = ["segment", "arrow", "circle"].includes(state.drawingTool)
+      ? `${state.drawingTool === "circle" ? "Yarıçap" : "Uzunluk"}: ${len} px`
+      : `Boyut: ${dx} × ${dy} px`;
+  }
+  redrawDrawingCanvas();
 }
 
 function finishDrawing(event) {
-  if (!state.drawingDown || !state.drawingStart) return;
-  const end = drawingPoint(event);
-  drawShape(state.drawingStart, end, state.drawingTool);
+  if (state.drawingActivePointerId !== null) {
+    try {
+      if (els.drawingCanvas.hasPointerCapture?.(state.drawingActivePointerId)) {
+        els.drawingCanvas.releasePointerCapture(state.drawingActivePointerId);
+      }
+    } catch {}
+  }
+  state.drawingActivePointerId = null;
+  if (!state.drawingDown || !state.drawingStart || !state.drawingPreview) return;
+  if (event.type !== "pointercancel") {
+    const rawEnd = drawingPoint(event, { applySnap: state.drawingTool !== "free" });
+    const preview = state.drawingPreview;
+    if (preview.type === "free") {
+      if (preview.points.length >= 2) {
+        state.drawingItems.push(preview);
+        state.drawingRedo = [];
+      }
+    } else {
+      preview.end = constrainDrawingEnd(state.drawingStart, rawEnd, preview.type, event.shiftKey);
+      if (Math.hypot(preview.end.x - preview.start.x, preview.end.y - preview.start.y) >= 4) {
+        state.drawingItems.push(preview);
+        state.drawingRedo = [];
+      }
+    }
+  }
   state.drawingDown = false;
   state.drawingStart = null;
+  state.drawingPreview = null;
+  updateDrawingControlsUi();
+  redrawDrawingCanvas();
 }
 
-function drawShape(start, end, tool) {
-  drawCtx.save();
-  drawCtx.strokeStyle = "#111";
-  drawCtx.fillStyle = "#111";
-  drawCtx.lineWidth = 2;
+function drawArrowHead(ctx, fromX, fromY, toX, toY, size = 11) {
+  const angle = Math.atan2(toY - fromY, toX - fromX);
+  ctx.beginPath();
+  ctx.moveTo(toX, toY);
+  ctx.lineTo(toX - size * Math.cos(angle - Math.PI / 6), toY - size * Math.sin(angle - Math.PI / 6));
+  ctx.lineTo(toX - size * Math.cos(angle + Math.PI / 6), toY - size * Math.sin(angle + Math.PI / 6));
+  ctx.closePath();
+  ctx.fill();
+}
+
+function renderDrawingItem(ctx, item, { isPreview = false } = {}) {
+  ctx.save();
+  ctx.strokeStyle = item.color || "#111827";
+  ctx.fillStyle = item.color || "#111827";
+  ctx.lineWidth = item.width || 2.5;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (item.dashed) ctx.setLineDash([8, 6]);
+  if (isPreview) ctx.globalAlpha = 0.78;
+
+  if (item.type === "point") {
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(item.x, item.y, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (item.label) {
+      ctx.font = "bold 18px Arial, sans-serif";
+      ctx.fillText(item.label, item.x + 8, item.y - 8);
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (item.type === "text" || item.type === "math") {
+    ctx.setLineDash([]);
+    ctx.font = item.type === "math"
+      ? `italic ${item.size || 22}px "Times New Roman", serif`
+      : `600 ${item.size || 20}px Arial, sans-serif`;
+    ctx.fillText(item.text, item.x, item.y);
+    ctx.restore();
+    return;
+  }
+
+  if (item.type === "free") {
+    const pts = item.points || [];
+    if (pts.length >= 2) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const midX = (pts[i].x + pts[i + 1].x) / 2;
+        const midY = (pts[i].y + pts[i + 1].y) / 2;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+      }
+      ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  const { start, end } = item;
   const x = Math.min(start.x, end.x);
   const y = Math.min(start.y, end.y);
   const w = Math.abs(start.x - end.x);
   const h = Math.abs(start.y - end.y);
 
-  if (tool === "segment") {
-    drawCtx.beginPath();
-    drawCtx.moveTo(start.x, start.y);
-    drawCtx.lineTo(end.x, end.y);
-    drawCtx.stroke();
+  if (item.type === "segment") {
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.stroke();
+  } else if (item.type === "arrow") {
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    drawArrowHead(ctx, start.x, start.y, end.x, end.y, 10 + (item.width || 2));
+  } else if (item.type === "rect") {
+    ctx.strokeRect(x, y, w, h);
+  } else if (item.type === "triangle") {
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, start.y <= end.y ? y : y + h);
+    ctx.lineTo(x + w, start.y <= end.y ? y + h : y);
+    ctx.lineTo(x, start.y <= end.y ? y + h : y);
+    ctx.closePath();
+    ctx.stroke();
+  } else if (item.type === "rightTriangle") {
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(start.x, end.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.closePath();
+    ctx.stroke();
+    const mark = Math.min(18, Math.max(8, Math.min(w, h) * 0.25));
+    if (w > 18 && h > 18) {
+      const sx = end.x >= start.x ? 1 : -1;
+      const sy = start.y <= end.y ? -1 : 1;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(start.x, end.y + sy * mark);
+      ctx.lineTo(start.x + sx * mark, end.y + sy * mark);
+      ctx.lineTo(start.x + sx * mark, end.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(start.x + sx * (mark * 0.45), end.y + sy * (mark * 0.45), 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (item.type === "circle") {
+    const r = Math.hypot(end.x - start.x, end.y - start.y);
+    ctx.beginPath();
+    ctx.arc(start.x, start.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(start.x, start.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (item.type === "ellipse") {
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (item.type === "polygon") {
+    drawPolygonTo(ctx, x + w / 2, y + h / 2, Math.max(w, h) / 2, 6);
+  } else if (item.type === "sector") {
+    const r = Math.hypot(end.x - start.x, end.y - start.y);
+    const a = Math.atan2(end.y - start.y, end.x - start.x);
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.arc(start.x, start.y, r, a - Math.PI / 4, a + Math.PI / 4);
+    ctx.closePath();
+    ctx.stroke();
+  } else if (item.type === "arc") {
+    const r = Math.hypot(end.x - start.x, end.y - start.y);
+    const a = Math.atan2(end.y - start.y, end.x - start.x);
+    ctx.beginPath();
+    ctx.arc(start.x, start.y, r, a - Math.PI / 3, a + Math.PI / 3);
+    ctx.stroke();
+  } else if (item.type === "angle") {
+    const r = Math.max(24, Math.hypot(end.x - start.x, end.y - start.y) * 0.65);
+    const rayLen = Math.max(r + 22, Math.hypot(end.x - start.x, end.y - start.y));
+    ctx.beginPath();
+    ctx.moveTo(start.x + rayLen, start.y);
+    ctx.lineTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.stroke();
+    const angle = Math.atan2(end.y - start.y, end.x - start.x);
+    ctx.beginPath();
+    ctx.arc(start.x, start.y, Math.min(28, rayLen * 0.4), angle < 0 ? angle : 0, angle < 0 ? 0 : angle);
+    ctx.stroke();
+  } else if (item.type === "axes") {
+    const cx = Math.round(x + w / 2);
+    const cy = Math.round(y + h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x, cy);
+    ctx.lineTo(x + w, cy);
+    ctx.moveTo(cx, y + h);
+    ctx.lineTo(cx, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (w > 24 && h > 24) {
+      drawArrowHead(ctx, x, cy, x + w, cy, 9);
+      drawArrowHead(ctx, cx, y + h, cx, y, 9);
+      for (let t = 20; t < w / 2 - 14; t += 20) {
+        ctx.beginPath();
+        ctx.moveTo(cx + t, cy - 3);
+        ctx.lineTo(cx + t, cy + 3);
+        ctx.moveTo(cx - t, cy - 3);
+        ctx.lineTo(cx - t, cy + 3);
+        ctx.stroke();
+      }
+      for (let t = 20; t < h / 2 - 14; t += 20) {
+        ctx.beginPath();
+        ctx.moveTo(cx - 3, cy + t);
+        ctx.lineTo(cx + 3, cy + t);
+        ctx.moveTo(cx - 3, cy - t);
+        ctx.lineTo(cx + 3, cy - t);
+        ctx.stroke();
+      }
+      ctx.font = 'italic 15px "Times New Roman", serif';
+      ctx.fillText("x", x + w - 12, cy - 8);
+      ctx.fillText("y", cx + 8, y + 14);
+      ctx.fillText("O", cx - 14, cy + 15);
+    }
   }
-  if (tool === "rect") drawCtx.strokeRect(x, y, w, h);
-  if (tool === "triangle") {
-    drawCtx.beginPath();
-    drawCtx.moveTo(x + w / 2, y);
-    drawCtx.lineTo(x + w, y + h);
-    drawCtx.lineTo(x, y + h);
-    drawCtx.closePath();
-    drawCtx.stroke();
-  }
-  if (tool === "circle") {
-    drawCtx.beginPath();
-    drawCtx.arc(start.x, start.y, Math.hypot(end.x - start.x, end.y - start.y), 0, Math.PI * 2);
-    drawCtx.stroke();
-  }
-  if (tool === "ellipse") {
-    drawCtx.beginPath();
-    drawCtx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-    drawCtx.stroke();
-  }
-  if (tool === "polygon") drawPolygon(x + w / 2, y + h / 2, Math.max(w, h) / 2, 6);
-  if (tool === "sector") {
-    drawCtx.beginPath();
-    drawCtx.moveTo(start.x, start.y);
-    drawCtx.arc(start.x, start.y, Math.max(w, h), 0, Math.PI / 2);
-    drawCtx.closePath();
-    drawCtx.stroke();
-  }
-  if (tool === "arc") {
-    drawCtx.beginPath();
-    drawCtx.arc(start.x, start.y, Math.max(w, h), Math.PI * 0.15, Math.PI * 0.85);
-    drawCtx.stroke();
-  }
-  if (tool === "angle") {
-    drawCtx.beginPath();
-    drawCtx.moveTo(start.x, end.y);
-    drawCtx.lineTo(start.x, start.y);
-    drawCtx.lineTo(end.x, start.y);
-    drawCtx.stroke();
-    drawCtx.beginPath();
-    drawCtx.arc(start.x, start.y, 24, 0, Math.PI / 2);
-    drawCtx.stroke();
-  }
-  if (tool === "free") {
-    drawCtx.beginPath();
-    drawCtx.moveTo(start.x, start.y);
-    drawCtx.bezierCurveTo(start.x + 70, start.y - 80, end.x - 70, end.y + 80, end.x, end.y);
-    drawCtx.stroke();
-  }
-  drawCtx.restore();
+  ctx.restore();
 }
 
-function drawPoint(x, y) {
-  drawCtx.beginPath();
-  drawCtx.arc(x, y, 5, 0, Math.PI * 2);
-  drawCtx.fillStyle = "#000";
-  drawCtx.fill();
-}
-
-function drawText(x, y, text) {
-  drawCtx.font = "24px Arial";
-  drawCtx.fillStyle = "#000";
-  drawCtx.fillText(text, x, y);
-}
-
-function drawPolygon(cx, cy, radius, sides) {
-  drawCtx.beginPath();
+function drawPolygonTo(ctx, cx, cy, radius, sides) {
+  ctx.beginPath();
   for (let i = 0; i < sides; i += 1) {
     const angle = -Math.PI / 2 + (Math.PI * 2 * i) / sides;
     const x = cx + Math.cos(angle) * radius;
     const y = cy + Math.sin(angle) * radius;
-    if (i === 0) drawCtx.moveTo(x, y);
-    else drawCtx.lineTo(x, y);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
   }
-  drawCtx.closePath();
-  drawCtx.stroke();
+  ctx.closePath();
+  ctx.stroke();
+}
+
+function renderDrawingGrid(ctx, width, height) {
+  ctx.save();
+  ctx.strokeStyle = "#e8eef6";
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= width; x += 20) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= height; y += 20) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#cbd8e8";
+  ctx.beginPath();
+  ctx.moveTo(0, height / 2);
+  ctx.lineTo(width, height / 2);
+  ctx.moveTo(width / 2, 0);
+  ctx.lineTo(width / 2, height);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function renderDrawingScene(ctx, width, height, { includeGrid = true, includePreview = true } = {}) {
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+  if (includeGrid) renderDrawingGrid(ctx, width, height);
+  state.drawingItems.forEach((item) => renderDrawingItem(ctx, item));
+  if (includePreview && state.drawingPreview) renderDrawingItem(ctx, state.drawingPreview, { isPreview: true });
 }
 
 function redrawDrawingCanvas() {
-  drawCtx.fillStyle = "#ffffff";
-  drawCtx.fillRect(0, 0, els.drawingCanvas.width, els.drawingCanvas.height);
-  drawCtx.strokeStyle = "#e2e8f0";
-  drawCtx.lineWidth = 1;
-  for (let x = 0; x <= els.drawingCanvas.width; x += 28) {
-    drawCtx.beginPath();
-    drawCtx.moveTo(x, 0);
-    drawCtx.lineTo(x, els.drawingCanvas.height);
-    drawCtx.stroke();
-  }
-  for (let y = 0; y <= els.drawingCanvas.height; y += 28) {
-    drawCtx.beginPath();
-    drawCtx.moveTo(0, y);
-    drawCtx.lineTo(els.drawingCanvas.width, y);
-    drawCtx.stroke();
-  }
-  drawCtx.strokeStyle = "#b8c7d8";
-  drawCtx.beginPath();
-  drawCtx.moveTo(0, els.drawingCanvas.height / 2);
-  drawCtx.lineTo(els.drawingCanvas.width, els.drawingCanvas.height / 2);
-  drawCtx.moveTo(els.drawingCanvas.width / 2, 0);
-  drawCtx.lineTo(els.drawingCanvas.width / 2, els.drawingCanvas.height);
-  drawCtx.stroke();
+  renderDrawingScene(drawCtx, els.drawingCanvas.width, els.drawingCanvas.height, {
+    includeGrid: state.drawingShowGrid,
+    includePreview: true,
+  });
+}
+
+function getDrawingBounds(items) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const expand = (x1, y1, x2, y2, pad = 12) => {
+    minX = Math.min(minX, x1 - pad, x2 - pad);
+    minY = Math.min(minY, y1 - pad, y2 - pad);
+    maxX = Math.max(maxX, x1 + pad, x2 + pad);
+    maxY = Math.max(maxY, y1 + pad, y2 + pad);
+  };
+  items.forEach((item) => {
+    const pad = (item.width || 3) + 12;
+    if (item.type === "point") {
+      expand(item.x, item.y, item.x + 22, item.y - 22, 10);
+    } else if (item.type === "text" || item.type === "math") {
+      const approxW = Math.max(24, item.text.length * ((item.size || 22) * 0.65));
+      expand(item.x, item.y - (item.size || 22), item.x + approxW, item.y + 8, 8);
+    } else if (item.type === "free") {
+      (item.points || []).forEach((pt) => expand(pt.x, pt.y, pt.x, pt.y, pad));
+    } else if (["circle", "sector", "arc"].includes(item.type)) {
+      const r = Math.hypot(item.end.x - item.start.x, item.end.y - item.start.y);
+      expand(item.start.x - r, item.start.y - r, item.start.x + r, item.start.y + r, pad);
+    } else {
+      expand(item.start.x, item.start.y, item.end.x, item.end.y, pad);
+    }
+  });
+  if (!Number.isFinite(minX)) return null;
+  const margin = 20;
+  const cx = Math.max(0, Math.floor(minX - margin));
+  const cy = Math.max(0, Math.floor(minY - margin));
+  const cw = Math.min(els.drawingCanvas.width - cx, Math.ceil(maxX + margin) - cx);
+  const ch = Math.min(els.drawingCanvas.height - cy, Math.ceil(maxY + margin) - cy);
+  return { x: cx, y: cy, width: Math.max(40, cw), height: Math.max(40, ch) };
 }
 
 function insertDrawingIntoEditor() {
-  const src = els.drawingCanvas.toDataURL("image/png");
-  document.execCommand("insertHTML", false, `<img src="${src}" style="max-width:100%;display:block;margin:8px 0" />`);
+  if (!state.drawingItems.length) {
+    showToast("Önce bir şekil çizin");
+    return;
+  }
+  const bounds = getDrawingBounds(state.drawingItems) || { x: 0, y: 0, width: els.drawingCanvas.width, height: els.drawingCanvas.height };
+  const scale = 2;
+  const exportCanvas = document.createElement("canvas");
+  exportCanvas.width = bounds.width * scale;
+  exportCanvas.height = bounds.height * scale;
+  const ectx = exportCanvas.getContext("2d");
+  ectx.fillStyle = "#ffffff";
+  ectx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+  ectx.save();
+  ectx.scale(scale, scale);
+  ectx.translate(-bounds.x, -bounds.y);
+  if (state.drawingExportGrid) renderDrawingGrid(ectx, els.drawingCanvas.width, els.drawingCanvas.height);
+  state.drawingItems.forEach((item) => renderDrawingItem(ectx, item));
+  ectx.restore();
+  const src = exportCanvas.toDataURL("image/png");
   closeModal(els.drawingModal);
-  openModal(els.editorModal);
+  insertEditorHtml(`<img src="${src}" class="editor-drawing-img" alt="Geometrik çizim" />`);
 }
 
-function drawingPoint(event) {
+function drawingPoint(event, { applySnap = true } = {}) {
   const rect = els.drawingCanvas.getBoundingClientRect();
-  return {
-    x: event.clientX - rect.left,
-    y: event.clientY - rect.top,
-  };
+  const rawX = clamp(((event.clientX - rect.left) * els.drawingCanvas.width) / (rect.width || els.drawingCanvas.width), 0, els.drawingCanvas.width);
+  const rawY = clamp(((event.clientY - rect.top) * els.drawingCanvas.height) / (rect.height || els.drawingCanvas.height), 0, els.drawingCanvas.height);
+  if (!applySnap || !state.drawingSnap) return { x: rawX, y: rawY };
+  return { x: Math.round(rawX / 20) * 20, y: Math.round(rawY / 20) * 20 };
 }
 
 async function openDocumentPreview() {

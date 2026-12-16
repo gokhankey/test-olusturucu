@@ -4,6 +4,8 @@ Notable project changes are recorded here.
 
 ## Unreleased
 
+- Upgraded **Soru Yazım Editörü** with an interactive table grid picker (rows, columns, and optional header row), a live fraction/root/power equation builder, categorized math symbol palette, choice templates (A–D / A–E), and fixed header tools menu.
+- Rebuilt **Çizim Stüdyosu** with vector shape history, real-time drag preview, smooth freehand pen, grid snapping, Undo/Redo/Clear, inline text/label popover, coordinate axes & right-triangle tools, and tight 2× auto-cropped PNG export.
 - Rebranded the application to **Aren Sınav Atölyesi** and redesigned the interface with an original Modern Studio layout (light topbar, left question canvas, right tabbed inspector) and Aren Academy Editorial palette, along with refreshed Turkish UI copy.
 - Added five exam page layout templates (`classic`, `academic`, `ribbon`, `form`, `minimal`) with live layout preview.
 - Added multi-question batch selection and layout controls (expand/collapse width, height adjustment, and batch move).

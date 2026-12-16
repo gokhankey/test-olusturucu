@@ -10,7 +10,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./aren-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./aren-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261216-2" />
+    <link rel="stylesheet" href="./styles.css?v=20261216-3" />
   </head>
   <body>
     <div class="app-shell">
@@ -520,46 +520,169 @@
 
     <div id="editorModal" class="overlay hidden" aria-hidden="true">
       <div class="editor-modal">
-        <button id="closeEditorBtn" class="editor-close" type="button"><i data-lucide="x"></i></button>
         <div class="editor-menu">
-          <div class="editor-title">Soru Yazım Editörü</div>
-          <div class="menu-wrap">
-            <button id="toolsMenuBtn" type="button">Araçlar</button>
-            <div id="toolsDropdown" class="tools-dropdown hidden">
-              <button id="insertEquationBtn" type="button"><i data-lucide="sigma"></i>Denklem ekle</button>
-              <button id="openDrawingBtn" type="button"><i data-lucide="drafting-compass"></i>Çizim...</button>
-              <button id="wordCountBtn" type="button"><i data-lucide="spell-check"></i>Kelime sayısı</button>
+          <div class="editor-title-wrap">
+            <div class="editor-title">Soru Yazım Editörü</div>
+            <span id="editorWordStats" class="editor-word-stats">0 kelime · 0 karakter</span>
+          </div>
+          <div class="editor-header-actions">
+            <button id="insertEquationBtn" class="editor-head-btn" type="button" title="Kesir, kök, üs ve denklem ekle">
+              <i data-lucide="sigma"></i>
+              <span>Denklem</span>
+            </button>
+            <button id="openDrawingBtn" class="editor-head-btn editor-head-btn-accent" type="button" title="Geometrik çizim stüdyosunu aç">
+              <i data-lucide="drafting-compass"></i>
+              <span>Çizim Stüdyosu</span>
+            </button>
+            <div class="menu-wrap">
+              <button id="toolsMenuBtn" class="editor-head-btn" type="button" aria-expanded="false">
+                <span>Araçlar</span>
+                <i data-lucide="chevron-down"></i>
+              </button>
+              <div id="toolsDropdown" class="tools-dropdown hidden">
+                <button id="insertChoices4Btn" type="button"><i data-lucide="list-ordered"></i>4 Şık Şablonu (A–D)</button>
+                <button id="insertChoices5Btn" type="button"><i data-lucide="list-ordered"></i>5 Şık Şablonu (A–E)</button>
+                <button id="wordCountBtn" type="button"><i data-lucide="spell-check"></i>Kelime Sayısını Göster</button>
+                <button id="clearEditorBtn" type="button"><i data-lucide="eraser"></i>Editörü Temizle</button>
+              </div>
             </div>
+            <button id="closeEditorBtn" class="editor-close" type="button" aria-label="Kapat" title="Kapat"><i data-lucide="x"></i></button>
           </div>
         </div>
         <div class="editor-toolbar">
-          <button type="button" data-command="undo"><i data-lucide="undo-2"></i></button>
-          <button type="button" data-command="redo"><i data-lucide="redo-2"></i></button>
-          <button type="button" data-command="bold"><b>B</b></button>
-          <button type="button" data-command="italic"><i>I</i></button>
-          <button type="button" data-command="underline"><u>U</u></button>
-          <button type="button" data-command="subscript">x<sub>2</sub></button>
-          <button type="button" data-command="superscript">x<sup>2</sup></button>
-          <select id="editorFont"><option>Arial</option><option>Times New Roman</option><option>Calibri</option></select>
-          <select id="editorSize"><option>10pt</option><option>12pt</option><option>14pt</option><option>18pt</option></select>
-          <button type="button" data-command="justifyLeft"><i data-lucide="align-left"></i></button>
-          <button type="button" data-command="justifyCenter"><i data-lucide="align-center"></i></button>
-          <button type="button" data-command="justifyRight"><i data-lucide="align-right"></i></button>
-          <button type="button" data-command="insertUnorderedList"><i data-lucide="list"></i></button>
-          <button type="button" id="insertImageBtn"><i data-lucide="image"></i></button>
-          <button id="insertTableBtn" type="button"><i data-lucide="table"></i></button>
-          <button id="insertSigmaBtn" type="button"><span>Σ</span></button>
-          <button id="insertOmegaBtn" type="button"><span>Ω</span></button>
-          <button id="insertSymbolBtn" type="button"><i data-lucide="smile"></i></button>
+          <button type="button" data-command="undo" title="Geri al"><i data-lucide="undo-2"></i></button>
+          <button type="button" data-command="redo" title="Yinele"><i data-lucide="redo-2"></i></button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button type="button" data-command="bold" title="Kalın"><b>B</b></button>
+          <button type="button" data-command="italic" title="İtalik"><i>I</i></button>
+          <button type="button" data-command="underline" title="Altı çizili"><u>U</u></button>
+          <button type="button" data-command="subscript" title="Alt simge">x<sub>2</sub></button>
+          <button type="button" data-command="superscript" title="Üst simge">x<sup>2</sup></button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <select id="editorFont" aria-label="Yazı tipi"><option>Arial</option><option>Times New Roman</option><option>Calibri</option></select>
+          <select id="editorSize" aria-label="Yazı boyutu"><option>10pt</option><option>12pt</option><option>14pt</option><option>18pt</option></select>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button type="button" data-command="justifyLeft" title="Sola yasla"><i data-lucide="align-left"></i></button>
+          <button type="button" data-command="justifyCenter" title="Ortala"><i data-lucide="align-center"></i></button>
+          <button type="button" data-command="justifyRight" title="Sağa yasla"><i data-lucide="align-right"></i></button>
+          <button type="button" data-command="insertUnorderedList" title="Madde işaretli liste"><i data-lucide="list"></i></button>
+          <button type="button" data-command="insertOrderedList" title="Numaralı liste"><i data-lucide="list-ordered"></i></button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button type="button" id="insertImageBtn" title="Görsel ekle"><i data-lucide="image"></i></button>
+          <button id="insertTableBtn" type="button" title="Tablo ekle (satır/sütun seç)" aria-expanded="false"><i data-lucide="table"></i></button>
+          <button id="insertSigmaBtn" type="button" title="Denklem / Kesir oluştur" aria-expanded="false"><span>Σ</span></button>
+          <button id="insertOmegaBtn" type="button" title="Matematik sembolü ekle" aria-expanded="false"><span>Ω</span></button>
+          <button id="insertSymbolBtn" type="button" title="4 şık şablonu ekle (A–D)"><span class="toolbar-choice-tag">A–D</span></button>
         </div>
+
+        <div id="tablePickerPopover" class="editor-popover hidden" role="dialog" aria-label="Tablo boyutu seç">
+          <div class="popover-head">
+            <span>Tablo Boyutu Seç</span>
+            <strong id="tableGridLabel">3 × 3 Tablo</strong>
+          </div>
+          <div id="tableGridPicker" class="table-grid-picker" role="grid" aria-label="Tablo boyutu seçici"></div>
+          <div class="table-custom-row">
+            <label>Satır <input id="tableRowsInput" type="number" min="1" max="12" value="3" /></label>
+            <label>Sütun <input id="tableColsInput" type="number" min="1" max="10" value="3" /></label>
+          </div>
+          <label class="popover-check"><input id="tableHeaderToggle" type="checkbox" checked />Başlık satırı ekle</label>
+          <button id="confirmInsertTableBtn" class="primary-action small" type="button">Tablo Ekle</button>
+        </div>
+
+        <div id="equationPickerPopover" class="editor-popover eq-popover hidden" role="dialog" aria-label="Denklem ve kesir oluştur">
+          <div class="eq-tabs" role="tablist">
+            <button type="button" class="eq-tab active" data-eq-tab="frac">Kesir</button>
+            <button type="button" class="eq-tab" data-eq-tab="root">Kök</button>
+            <button type="button" class="eq-tab" data-eq-tab="power">Üs / İndis</button>
+            <button type="button" class="eq-tab" data-eq-tab="presets">Hazır</button>
+          </div>
+          <div class="eq-panel" data-eq-panel="frac">
+            <label>Pay <input id="eqNumInput" type="text" value="3" /></label>
+            <label>Payda <input id="eqDenInput" type="text" value="4" /></label>
+          </div>
+          <div class="eq-panel hidden" data-eq-panel="root">
+            <label>Kök Derecesi <input id="eqRootDegInput" type="text" placeholder="2 (boş = karekök)" /></label>
+            <label>Kök İçi <input id="eqRootValInput" type="text" value="x + 1" /></label>
+          </div>
+          <div class="eq-panel hidden" data-eq-panel="power">
+            <label>Taban <input id="eqBaseInput" type="text" value="x" /></label>
+            <label>Üs <input id="eqSupInput" type="text" value="2" /></label>
+            <label>Alt İndis <input id="eqSubInput" type="text" placeholder="opsiyonel" /></label>
+          </div>
+          <div class="eq-panel eq-presets hidden" data-eq-panel="presets">
+            <button type="button" data-eq-preset="x² + y² = r²">x² + y² = r²</button>
+            <button type="button" data-eq-preset="ax² + bx + c = 0">ax² + bx + c = 0</button>
+            <button type="button" data-eq-preset="f(x) = ">f(x) = </button>
+            <button type="button" data-eq-preset="m(∠ABC) = 90°">m(∠ABC) = 90°</button>
+            <button type="button" data-eq-preset="|AB| = ">|AB| = </button>
+            <button type="button" data-eq-preset="P(A) = ">P(A) = </button>
+            <button type="button" data-eq-preset="Δ = b² − 4ac">Δ = b² − 4ac</button>
+            <button type="button" data-eq-preset="πr²">πr²</button>
+            <button type="button" data-eq-preset="a/b = c/d">a/b = c/d</button>
+          </div>
+          <div class="eq-preview-box">
+            <span>Önizleme</span>
+            <div id="eqLivePreview"></div>
+          </div>
+          <button id="confirmInsertEquationBtn" class="primary-action small" type="button">Soruya Ekle</button>
+        </div>
+
+        <div id="symbolPickerPopover" class="editor-popover symbol-popover hidden" role="dialog" aria-label="Matematik sembolleri">
+          <div class="symbol-group">
+            <span>İşlemler</span>
+            <div class="symbol-grid">
+              <button type="button" data-insert-symbol="×">×</button>
+              <button type="button" data-insert-symbol="÷">÷</button>
+              <button type="button" data-insert-symbol="±">±</button>
+              <button type="button" data-insert-symbol="≠">≠</button>
+              <button type="button" data-insert-symbol="≤">≤</button>
+              <button type="button" data-insert-symbol="≥">≥</button>
+              <button type="button" data-insert-symbol="≈">≈</button>
+              <button type="button" data-insert-symbol="∞">∞</button>
+            </div>
+          </div>
+          <div class="symbol-group">
+            <span>Geometri &amp; Kümeler</span>
+            <div class="symbol-grid">
+              <button type="button" data-insert-symbol="°">°</button>
+              <button type="button" data-insert-symbol="∠">∠</button>
+              <button type="button" data-insert-symbol="⊥">⊥</button>
+              <button type="button" data-insert-symbol="∥">∥</button>
+              <button type="button" data-insert-symbol="△">△</button>
+              <button type="button" data-insert-symbol="≅">≅</button>
+              <button type="button" data-insert-symbol="∈">∈</button>
+              <button type="button" data-insert-symbol="⊂">⊂</button>
+              <button type="button" data-insert-symbol="∪">∪</button>
+              <button type="button" data-insert-symbol="∩">∩</button>
+              <button type="button" data-insert-symbol="∅">∅</button>
+            </div>
+          </div>
+          <div class="symbol-group">
+            <span>Yunan &amp; Kesirler</span>
+            <div class="symbol-grid">
+              <button type="button" data-insert-symbol="π">π</button>
+              <button type="button" data-insert-symbol="α">α</button>
+              <button type="button" data-insert-symbol="β">β</button>
+              <button type="button" data-insert-symbol="θ">θ</button>
+              <button type="button" data-insert-symbol="Δ">Δ</button>
+              <button type="button" data-insert-symbol="Σ">Σ</button>
+              <button type="button" data-insert-symbol="Ω">Ω</button>
+              <button type="button" data-insert-symbol="√">√</button>
+              <button type="button" data-insert-symbol="½">½</button>
+              <button type="button" data-insert-symbol="⅓">⅓</button>
+              <button type="button" data-insert-symbol="¼">¼</button>
+            </div>
+          </div>
+        </div>
+
         <div class="editor-page-wrap">
-          <article id="questionEditor" class="editor-page" contenteditable="true"></article>
+          <article id="questionEditor" class="editor-page" contenteditable="true" data-placeholder="Sorunuzu buraya yazın... Tablo, kesir, sembol veya çizim eklemek için üst araç çubuğunu kullanın."></article>
         </div>
         <footer class="editor-footer">
           <label>Soru Tipi:<select id="editorQuestionType"><option>Normal</option><option>Açıklama</option><option>Geniş</option></select></label>
           <button id="uploadEditorQuestionBtn" class="upload-button" type="button">
             <i data-lucide="cloud-upload"></i>
-            Yükle
+            Soruyu Çalışma Alanına Ekle
           </button>
         </footer>
       </div>
@@ -567,33 +690,86 @@
 
     <div id="drawingModal" class="overlay hidden" aria-hidden="true">
       <div class="drawing-modal">
-        <header>Çizim Stüdyosu <span>BETA</span></header>
-        <div id="drawingHint" class="drawing-hint">Önce yazılacak metnin konumunu belirleyin.</div>
-        <aside class="drawing-tools">
-          <button data-tool="point" type="button" title="Nokta">A</button>
-          <button data-tool="segment" class="active" type="button" title="Doğru parçası"><i data-lucide="slash"></i></button>
-          <button data-tool="rect" type="button" title="Dörtgen"><i data-lucide="square"></i></button>
-          <button data-tool="triangle" type="button" title="Üçgen"><i data-lucide="triangle"></i></button>
-          <button data-tool="circle" type="button" title="Çember"><i data-lucide="circle"></i></button>
-          <button data-tool="free" type="button" title="Serbest çizgi"><i data-lucide="activity"></i></button>
-          <button data-tool="angle" type="button" title="Açı">∠</button>
-          <button data-tool="text" type="button" title="Metin">Aa</button>
-          <button id="moreDrawingBtn" type="button">Daha fazla</button>
-        </aside>
-        <canvas id="drawingCanvas" width="930" height="560"></canvas>
-        <button id="insertDrawingBtn" class="upload-button draw-add" type="button">EKLE</button>
-        <button id="closeDrawingBtn" class="soft-action draw-close" type="button">KAPAT</button>
-        <div id="moreDrawingModal" class="more-drawing hidden">
-          <header>DAHA FAZLA</header>
-          <div class="more-grid">
-            <button data-tool="ellipse" type="button"><i data-lucide="circle"></i><span>Elips</span></button>
-            <button data-tool="polygon" type="button"><i data-lucide="hexagon"></i><span>Düzgün Çokgen</span></button>
-            <button data-tool="sector" type="button"><i data-lucide="pie-chart"></i><span>Daire Dilimi</span></button>
-            <button data-tool="arc" type="button"><i data-lucide="rotate-cw"></i><span>Yay</span></button>
-            <button data-tool="math" type="button"><span>√x</span><span>Matematiksel İfade</span></button>
+        <header class="drawing-header">
+          <strong>Çizim Stüdyosu</strong>
+          <div class="drawing-propbar" aria-label="Çizim özellikleri">
+            <div class="draw-colors" role="group" aria-label="Çizgi rengi">
+              <button type="button" class="draw-color active" data-draw-color="#111827" style="--dc:#111827" title="Siyah" aria-label="Siyah"></button>
+              <button type="button" class="draw-color" data-draw-color="#0f2f57" style="--dc:#0f2f57" title="Lacivert" aria-label="Lacivert"></button>
+              <button type="button" class="draw-color" data-draw-color="#dc2626" style="--dc:#dc2626" title="Kırmızı" aria-label="Kırmızı"></button>
+              <button type="button" class="draw-color" data-draw-color="#2563eb" style="--dc:#2563eb" title="Mavi" aria-label="Mavi"></button>
+              <button type="button" class="draw-color" data-draw-color="#059669" style="--dc:#059669" title="Yeşil" aria-label="Yeşil"></button>
+              <button type="button" class="draw-color" data-draw-color="#d97706" style="--dc:#d97706" title="Kehribar" aria-label="Kehribar"></button>
+            </div>
+            <div class="draw-widths" role="group" aria-label="Çizgi kalınlığı">
+              <button type="button" data-draw-width="1.5" title="İnce">İnce</button>
+              <button type="button" class="draw-width active" data-draw-width="2.5" title="Orta">Orta</button>
+              <button type="button" data-draw-width="4" title="Kalın">Kalın</button>
+            </div>
+            <button id="drawingDashedToggle" class="draw-toggle" type="button" aria-pressed="false" title="Kesikli çizgi">Kesikli</button>
+            <label class="draw-check"><input id="drawingSnapToggle" type="checkbox" checked />Izgaraya yapıştır</label>
+            <label class="draw-check"><input id="drawingShowGridToggle" type="checkbox" checked />Izgara</label>
+            <div class="draw-history">
+              <button id="drawingUndoBtn" type="button" title="Geri al (Ctrl+Z)" aria-label="Geri al" disabled><i data-lucide="undo-2"></i></button>
+              <button id="drawingRedoBtn" type="button" title="Yinele (Ctrl+Y)" aria-label="Yinele" disabled><i data-lucide="redo-2"></i></button>
+              <button id="drawingClearBtn" type="button" title="Tuvali temizle" aria-label="Tuvali temizle" disabled><i data-lucide="trash-2"></i></button>
+            </div>
           </div>
-          <button id="closeMoreDrawingBtn" class="soft-action small" type="button">KAPAT</button>
+          <button id="closeDrawingBtn" class="close-button" type="button" aria-label="Kapat" title="Kapat"><i data-lucide="x"></i></button>
+        </header>
+        <div class="drawing-body">
+          <aside class="drawing-tools" aria-label="Çizim araçları">
+            <button data-tool="segment" class="active" type="button" title="Doğru parçası"><i data-lucide="slash"></i><span>Doğru</span></button>
+            <button data-tool="arrow" type="button" title="Işın / Ok"><i data-lucide="arrow-up-right"></i><span>Ok</span></button>
+            <button data-tool="rect" type="button" title="Dikdörtgen (Shift = Kare)"><i data-lucide="square"></i><span>Dörtgen</span></button>
+            <button data-tool="triangle" type="button" title="Üçgen"><i data-lucide="triangle"></i><span>Üçgen</span></button>
+            <button data-tool="rightTriangle" type="button" title="Dik üçgen"><span class="tool-glyph">⊿</span><span>Dik Üçgen</span></button>
+            <button data-tool="circle" type="button" title="Çember"><i data-lucide="circle"></i><span>Çember</span></button>
+            <button data-tool="angle" type="button" title="Açı"><span class="tool-glyph">∠</span><span>Açı</span></button>
+            <button data-tool="axes" type="button" title="Koordinat düzlemi"><span class="tool-glyph">┼</span><span>Eksen</span></button>
+            <button data-tool="free" type="button" title="Serbest kalem"><i data-lucide="pen-tool"></i><span>Kalem</span></button>
+            <button data-tool="point" type="button" title="Harfli nokta (A, B...)"><span class="tool-glyph">•A</span><span>Nokta</span></button>
+            <button data-tool="text" type="button" title="Metin veya etiket ekle"><span class="tool-glyph">Aa</span><span>Metin</span></button>
+            <button id="moreDrawingBtn" type="button" title="Diğer şekiller"><i data-lucide="shapes"></i><span>Diğer</span></button>
+          </aside>
+          <div class="drawing-stage">
+            <canvas id="drawingCanvas" width="960" height="580"></canvas>
+            <div id="drawingHint" class="drawing-hint">Çizmek için sürükleyin · Kare/45° için Shift basılı tutun</div>
+            <div id="drawingTextPopover" class="drawing-text-popover hidden" role="dialog" aria-label="Çizime metin ekle">
+              <input id="drawingTextInput" type="text" placeholder="Örn: x + 2, 90°, A" maxlength="80" />
+              <div class="draw-text-chips">
+                <button type="button" data-draw-chip="α">α</button>
+                <button type="button" data-draw-chip="β">β</button>
+                <button type="button" data-draw-chip="90°">90°</button>
+                <button type="button" data-draw-chip="x">x</button>
+                <button type="button" data-draw-chip="cm">cm</button>
+                <button type="button" data-draw-chip="√2">√2</button>
+                <button type="button" data-draw-chip="π">π</button>
+              </div>
+              <div class="draw-text-actions">
+                <button id="confirmDrawingTextBtn" class="primary-action small" type="button">Ekle</button>
+                <button id="cancelDrawingTextBtn" class="soft-action small" type="button">İptal</button>
+              </div>
+            </div>
+            <div id="moreDrawingModal" class="more-drawing hidden">
+              <header>Diğer Şekiller</header>
+              <div class="more-grid">
+                <button data-tool="ellipse" type="button"><i data-lucide="circle"></i><span>Elips</span></button>
+                <button data-tool="polygon" type="button"><i data-lucide="hexagon"></i><span>Düzgün Çokgen</span></button>
+                <button data-tool="sector" type="button"><i data-lucide="pie-chart"></i><span>Daire Dilimi</span></button>
+                <button data-tool="arc" type="button"><i data-lucide="rotate-cw"></i><span>Yay</span></button>
+                <button data-tool="math" type="button"><span>√x</span><span>Matematiksel İfade</span></button>
+              </div>
+              <button id="closeMoreDrawingBtn" class="soft-action small" type="button">Kapat</button>
+            </div>
+          </div>
         </div>
+        <footer class="drawing-footer">
+          <span id="drawingItemCount">0 nesne</span>
+          <label class="popover-check"><input id="drawingExportGridToggle" type="checkbox" />Izgarayı çıktıya ekle</label>
+          <button id="cancelDrawingFooterBtn" class="soft-action small" type="button">Kapat</button>
+          <button id="insertDrawingBtn" class="upload-button draw-add" type="button"><i data-lucide="check"></i>Çizimi Soruya Ekle</button>
+        </footer>
       </div>
     </div>
 
@@ -738,7 +914,7 @@
     <script src="./vendor/lucide.min.js"></script>
     <script src="./vendor/html2canvas.min.js"></script>
     <script src="./vendor/jspdf.umd.min.js"></script>
-    <script src="./app.js?v=20261216-2"></script>
+    <script src="./app.js?v=20261216-3"></script>
     <script>
       if ("serviceWorker" in navigator && window.isSecureContext) {
         window.addEventListener("load", () => {
