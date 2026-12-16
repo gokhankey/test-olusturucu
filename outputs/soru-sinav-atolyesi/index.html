@@ -3,42 +3,42 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Aren Academy TestMaker</title>
+    <title>Aren Sınav Atölyesi</title>
     <meta name="theme-color" content="#0f2f57" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Aren TestMaker" />
+    <meta name="apple-mobile-web-app-title" content="Aren Sınav" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./aren-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./aren-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261216-1" />
+    <link rel="stylesheet" href="./styles.css?v=20261216-2" />
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
         <div class="brand">
-          <img class="brand-logo" src="./aren-logo-white.png" alt="Aren Academy" />
+          <img class="brand-logo" src="./aren-logo-navy.png" alt="Aren Academy" />
           <div class="brand-copy">
-            <strong>Aren Academy TestMaker</strong>
-            <span>PDF ve fotoğraftan sınav oluşturma aracı</span>
+            <strong>Aren Sınav Atölyesi</strong>
+            <span>Tarayıcı içi sınav tasarım stüdyosu</span>
           </div>
         </div>
 
         <nav class="main-nav" aria-label="Ana menü">
           <button class="nav-item" type="button" data-nav="crop">
             <i data-lucide="scissors"></i>
-            <span>Kırpma Aracı</span>
+            <span>PDF Kırpıcı</span>
             <b id="cropBadge" class="nav-badge hidden">0</b>
           </button>
           <button class="nav-item" type="button" data-nav="editor">
-            <i data-lucide="pencil"></i>
-            <span>Soru Editörü</span>
+            <i data-lucide="pen-line"></i>
+            <span>Soru Yaz</span>
           </button>
         </nav>
 
         <div class="account-actions">
           <a class="feedback-link" href="https://docs.google.com/forms/d/e/1FAIpQLSeoLApO3249YqNCGbDZki9_n2WVSh3_Axt1mPJTjaFW5gY3mg/viewform" target="_blank" rel="noopener noreferrer" aria-label="Geri bildirim formunu yeni sekmede aç">
             <i data-lucide="message-square-text"></i>
-            <span>Geri Bildirim Gönder</span>
+            <span>Geri Bildirim</span>
           </a>
           <a id="inviteMembersLink" class="logout-link" target="_blank" rel="noopener noreferrer" aria-label="Üye davet et" title="Üye davet et (Netlify)" hidden><i data-lucide="user-plus"></i></a>
           <a id="logoutLink" class="logout-link" href="/?logout=1" aria-label="Çıkış yap" title="Çıkış yap" hidden><i data-lucide="log-out"></i></a>
@@ -47,47 +47,118 @@
       </header>
 
       <main class="workspace">
-        <aside class="left-panel" aria-label="Test ayarları">
-          <div class="panel-heading">
-            <span>Sınav ayarları</span>
-            <small>Kağıdı ve soru yerleşimini buradan yönet</small>
+        <section class="work-area" aria-label="Soru çalışma alanı">
+          <div id="questionSelectionBar" class="question-selection-bar hidden">
+            <button id="selectionModeBtn" type="button" aria-pressed="false"><i data-lucide="list-checks"></i>Soruları seç</button>
+            <div id="questionSelectionTools" class="question-selection-tools hidden">
+              <label class="select-all-questions"><input id="selectAllQuestions" type="checkbox" />Tümünü seç</label>
+              <span id="selectedQuestionCount" aria-live="polite">0 seçili</span>
+              <button id="expandSelectedBtn" type="button" title="Seçili soruları genişlet" aria-label="Seçili soruları genişlet"><i data-lucide="move-horizontal"></i></button>
+              <button id="collapseSelectedBtn" type="button" title="Seçili soruları normal genişliğe getir" aria-label="Seçili soruları normal genişliğe getir"><i data-lucide="minimize-2"></i></button>
+              <button id="heightSelectedBtn" type="button" title="Seçili soruların yüksekliği" aria-label="Seçili soruların yüksekliği"><i data-lucide="move-vertical"></i></button>
+              <button id="moveSelectedBtn" type="button" title="Seçili soruları taşı" aria-label="Seçili soruları taşı"><i data-lucide="arrow-right-left"></i></button>
+              <button id="clearSelectionBtn" type="button" title="Seçimi temizle" aria-label="Seçimi temizle"><i data-lucide="x"></i></button>
+            </div>
           </div>
-          <div class="mode-tabs">
-            <button class="mode-tab active" type="button" data-exam-kind="written">Yazılı Kağıdı</button>
-            <button class="mode-tab" type="button" data-exam-kind="sheet">Yaprak Test</button>
-            <button class="mode-tab" type="button" data-exam-kind="trial">Deneme Sınavı</button>
-            <button id="advancedToggleBtn" class="mini-icon" type="button" title="Gelişmiş Ayarlar" aria-label="Gelişmiş Ayarlar" aria-pressed="false">
-              <i data-lucide="settings"></i>
-            </button>
-            <button id="quickSaveBtn" class="mini-icon" type="button" title="Kaydet">
+          <div id="questionGrid" class="question-grid"></div>
+          <div id="emptyState" class="drop-state">
+            <div class="studio-hero">
+              <span class="hero-eyebrow"><i data-lucide="sparkles"></i> Tarayıcı İçi Sınav Stüdyosu</span>
+              <h2>Yeni bir sınav kâğıdı oluşturmaya başla</h2>
+              <p class="hero-subtitle">PDF veya soru görsellerini bu alana sürükleyebilir ya da aşağıdan bir başlangıç yöntemi seçebilirsin.</p>
+              <div class="drop-actions">
+                <button id="openCropBtn" class="action-card action-card-featured" type="button">
+                  <span class="action-icon"><i data-lucide="scissors"></i></span>
+                  <span class="action-copy">
+                    <strong>PDF'den Soru Kırp</strong>
+                    <small>PDF veya sayfa görselinden hızlıca soru seç</small>
+                  </span>
+                </button>
+                <label id="chooseDeviceBtn" class="drop-action-file action-card" title="PDF veya fotoğraf yükle">
+                  <span class="action-icon"><i data-lucide="upload"></i></span>
+                  <span class="action-copy">
+                    <strong>Dosya / Görsel Yükle</strong>
+                    <small>Cihazından PDF veya soru fotoğrafı aktar</small>
+                  </span>
+                  <input id="mediaInput" type="file" accept="application/pdf,image/*,.pdf,.png,.jpg,.jpeg,.webp" multiple />
+                </label>
+                <button id="openEditorBtn" class="action-card" type="button">
+                  <span class="action-icon"><i data-lucide="pen-line"></i></span>
+                  <span class="action-copy">
+                    <strong>Kendin Soru Yaz</strong>
+                    <small>Metin, tablo, denklem ve çizimle oluştur</small>
+                  </span>
+                </button>
+                <button id="restoreDraftBtn" class="action-card" type="button" title="Kaydedilen soru paketini aç">
+                  <span class="action-icon"><i data-lucide="folder-open"></i></span>
+                  <span class="action-copy">
+                    <strong>Kayıtlı Paketi Aç</strong>
+                    <small>Daha önce kaydettiğin soru paketini geri yükle</small>
+                  </span>
+                </button>
+              </div>
+              <div class="hero-footnote">
+                <i data-lucide="shield-check"></i>
+                <span>Dosyaların yalnızca bu tarayıcıda işlenir; sunucuya gönderilmez.</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="floatingDock" class="floating-dock hidden">
+            <span id="loadedCountText">0 öğe yüklendi</span>
+            <button id="dockAddBtn" type="button" title="Soru Ekle"><i data-lucide="plus"></i></button>
+            <button id="dockClearBtn" type="button" title="Tüm Soruları Kaldır"><i data-lucide="circle-x"></i></button>
+            <button id="dockSaveBtn" type="button" title="Soruları Kaydet"><i data-lucide="save"></i></button>
+          </div>
+        </section>
+
+        <aside class="left-panel studio-inspector" aria-label="Sınav ayarları">
+          <div class="panel-heading">
+            <div class="panel-heading-copy">
+              <span>Sınav Stüdyosu</span>
+              <small>Belge türü, şablon ve çıktı ayarları</small>
+            </div>
+            <button id="quickSaveBtn" class="inspector-save-btn" type="button" title="Taslağı kaydet">
               <i data-lucide="save"></i>
+              <span>Kaydet</span>
             </button>
           </div>
 
+          <div class="inspector-group-label">Belge Türü</div>
+          <div class="mode-tabs">
+            <button class="mode-tab active" type="button" data-exam-kind="written">Yazılı</button>
+            <button class="mode-tab" type="button" data-exam-kind="sheet">Yaprak Test</button>
+            <button class="mode-tab" type="button" data-exam-kind="trial">Deneme</button>
+          </div>
+          <button id="advancedToggleBtn" class="design-toggle-btn" type="button" title="Sayfa Tasarımı ve Gelişmiş Ayarlar" aria-label="Sayfa Tasarımı ve Gelişmiş Ayarlar" aria-pressed="false">
+            <i data-lucide="sliders-horizontal"></i>
+            <span>Sayfa Tasarımı ve Gelişmiş</span>
+          </button>
+
           <section id="basicPanel" class="settings-panel">
-            <input id="testTitle" type="text" placeholder="Test Adı" />
-            <input id="schoolName" type="text" placeholder="Okul Adı" />
+            <input id="testTitle" type="text" placeholder="Sınav veya ders başlığı" />
+            <input id="schoolName" type="text" placeholder="Kurum / okul adı" />
             <select id="writtenType">
-              <option>1. Dönem 1. Çoktan Seçmeli Test Sınavı</option>
-              <option>1. Dönem 2. Çoktan Seçmeli Test Sınavı</option>
-              <option>2. Dönem 1. Çoktan Seçmeli Test Sınavı</option>
-              <option>2. Dönem 2. Çoktan Seçmeli Test Sınavı</option>
-              <option value="custom">Başka bir sınav adı belirle</option>
+              <option>1. Dönem 1. Yazılı</option>
+              <option>1. Dönem 2. Yazılı</option>
+              <option>2. Dönem 1. Yazılı</option>
+              <option>2. Dönem 2. Yazılı</option>
+              <option value="custom">Özel sınav başlığı yaz</option>
             </select>
-            <input id="customExamTitle" class="hidden" type="text" placeholder="Sınav adı" aria-label="Özel sınav adı" />
-            <input id="descriptionField" class="hidden" type="text" placeholder="Test ile ilgili açıklama" />
+            <input id="customExamTitle" class="hidden" type="text" placeholder="Özel sınav başlığı" aria-label="Özel sınav başlığı" />
+            <input id="descriptionField" class="hidden" type="text" placeholder="Sınav alt başlığı veya açıklama" />
             <div class="split-row">
-              <input id="className" type="text" placeholder="Sınıf/Şube" />
+              <input id="className" type="text" placeholder="Sınıf / şube" />
               <select id="groupName">
-                <option>Grup Yok</option>
-                <option>A Grubu</option>
-                <option>B Grubu</option>
-                <option value="2">2 Gruplu (A - B)</option>
-                <option value="4">4 Gruplu (A - B - C - D)</option>
+                <option value="Grup Yok">Tek kitapçık</option>
+                <option value="A Grubu">A Kitapçığı</option>
+                <option value="B Grubu">B Kitapçığı</option>
+                <option value="2">2 Kitapçık (A - B)</option>
+                <option value="4">4 Kitapçık (A - B - C - D)</option>
               </select>
             </div>
             <div id="paperLayoutField" class="paper-layout-field">
-              <label for="pageLayout">Sayfa düzenini seç</label>
+              <label for="pageLayout">Sayfa şablonu</label>
               <div class="paper-layout-control">
                 <select id="pageLayout">
                   <option value="classic">Klasik</option>
@@ -101,37 +172,40 @@
             </div>
             <label class="check-row">
               <input id="questionGapToggle" type="checkbox" />
-              <span>Sorular arasına boşluk bırak</span>
+              <span>Sorular arasında çözüm boşluğu bırak</span>
             </label>
             <label id="teacherOption" class="check-row">
               <input id="includeTeacher" type="checkbox" />
-              <span>Kağıda öğretmen ismini de ekle</span>
+              <span>Öğretmen adını kâğıtta göster</span>
             </label>
             <input id="teacherName" class="hidden" type="text" placeholder="Öğretmen adı" aria-label="Öğretmen adı" />
             <label id="answerKeyOption" class="check-row hidden">
               <input id="includeAnswerKey" type="checkbox" />
-              <span>Kağıda cevap anahtarını da ekle</span>
+              <span>Cevap anahtarı tablosu ekle</span>
             </label>
             <label class="check-row">
               <input id="includeOptic" type="checkbox" />
-              <span>Optik form ekle</span>
+              <span>Optik cevap formu ekle</span>
             </label>
-            <button id="preparePaperBtn" class="primary-action" type="button">Kağıdı Hazırla</button>
+            <button id="preparePaperBtn" class="primary-action" type="button">
+              <i data-lucide="file-check-2"></i>
+              <span>Sınavı Önizle ve PDF Al</span>
+            </button>
           </section>
 
           <section id="advancedPanel" class="settings-panel advanced-panel hidden">
-            <h2>Gelişmiş Ayarlar</h2>
+            <h2>Sayfa Tasarımı</h2>
             <label class="check-row">
               <input id="smartLayout" type="checkbox" />
-              <span>Akıllı soru yerleşimi uygula</span>
+              <span>Sütunları otomatik dengele</span>
             </label>
             <label class="check-row">
               <input id="watermarkToggle" type="checkbox" />
-              <span>Filigran ekle</span>
+              <span>Sayfaya filigran uygula</span>
             </label>
 
             <div class="setting-block">
-              <p>Sayfa tasarım rengi belirle:</p>
+              <p>Vurgu rengi:</p>
               <div class="swatch-row" id="colorSwatches">
                 <span>Renk:</span>
                 <button type="button" class="swatch active" data-color="#0f2f57" style="--swatch:#0f2f57"></button>
@@ -149,21 +223,21 @@
             </div>
 
             <label class="select-line">
-              <span>Kağıt boyutu:</span>
+              <span>Kâğıt formatı:</span>
               <select id="paperSize">
                 <option value="a4" selected>A4 (210 x 297 mm)</option>
                 <option value="a5">A5 (148 x 210 mm)</option>
               </select>
             </label>
             <label class="select-line">
-              <span>Yönlendirme:</span>
+              <span>Sayfa yönü:</span>
               <select id="orientation">
                 <option value="portrait" selected>Dikey</option>
                 <option value="landscape">Yatay</option>
               </select>
             </label>
             <label class="select-line">
-              <span>Sütun sayısı:</span>
+              <span>Sütun düzeni:</span>
               <select id="columnCount">
                 <option value="1">1</option>
                 <option value="2" selected>2</option>
@@ -172,7 +246,7 @@
             </label>
 
             <div class="margin-block">
-              <p>Kenar boşluklarını ayarla:</p>
+              <p>Sayfa kenar boşlukları:</p>
               <div class="margin-grid">
                 <div class="margin-diagram"></div>
                 <div>Üst:<b id="marginTopLabel">1,5 cm</b></div>
@@ -182,58 +256,21 @@
               </div>
               <div class="margin-actions">
                 <select id="marginPreset">
-                  <option>Normal</option>
-                  <option>Dar</option>
-                  <option>Geniş</option>
+                  <option value="Normal">Normal</option>
+                  <option value="Dar">Dar</option>
+                  <option value="Geniş">Geniş</option>
                 </select>
-                <button id="customMarginsBtn" class="link-button" type="button">Özel kenar boşlukları</button>
+                <button id="customMarginsBtn" class="link-button" type="button">Özel ölçü gir</button>
               </div>
             </div>
 
             <button id="otherSettingsBtn" class="soft-action" type="button">
               <i data-lucide="arrow-right"></i>
-              <span>Diğer ayarları göster</span>
+              <span>Ek baskı seçenekleri</span>
             </button>
-            <button id="advancedDoneBtn" class="primary-action small" type="button">Tamam</button>
+            <button id="advancedDoneBtn" class="primary-action small" type="button">İçerik paneline dön</button>
           </section>
         </aside>
-
-        <section class="work-area" aria-label="Soru çalışma alanı">
-          <div id="questionSelectionBar" class="question-selection-bar hidden">
-            <button id="selectionModeBtn" type="button" aria-pressed="false"><i data-lucide="list-checks"></i>Soruları seç</button>
-            <div id="questionSelectionTools" class="question-selection-tools hidden">
-              <label class="select-all-questions"><input id="selectAllQuestions" type="checkbox" />Tümünü seç</label>
-              <span id="selectedQuestionCount" aria-live="polite">0 seçili</span>
-              <button id="expandSelectedBtn" type="button" title="Seçili soruları genişlet" aria-label="Seçili soruları genişlet"><i data-lucide="move-horizontal"></i></button>
-              <button id="collapseSelectedBtn" type="button" title="Seçili soruları normal genişliğe getir" aria-label="Seçili soruları normal genişliğe getir"><i data-lucide="minimize-2"></i></button>
-              <button id="heightSelectedBtn" type="button" title="Seçili soruların yüksekliği" aria-label="Seçili soruların yüksekliği"><i data-lucide="move-vertical"></i></button>
-              <button id="moveSelectedBtn" type="button" title="Seçili soruları taşı" aria-label="Seçili soruları taşı"><i data-lucide="arrow-right-left"></i></button>
-              <button id="clearSelectionBtn" type="button" title="Seçimi temizle" aria-label="Seçimi temizle"><i data-lucide="x"></i></button>
-            </div>
-          </div>
-          <div id="questionGrid" class="question-grid"></div>
-          <div id="emptyState" class="drop-state">
-            <i data-lucide="download"></i>
-            <p><strong>Soru seçin</strong> veya bu alana sürükleyin</p>
-            <div class="drop-actions">
-              <label id="chooseDeviceBtn" class="drop-action-file" title="PDF veya fotoğraf yükle">
-                <i data-lucide="upload"></i>
-                <span>Cihazdan Seçin</span>
-                <input id="mediaInput" type="file" accept="application/pdf,image/*,.pdf,.png,.jpg,.jpeg,.webp" multiple />
-              </label>
-              <button id="openCropBtn" type="button"><i data-lucide="scissors"></i>Kırpma Aracı</button>
-              <button id="openEditorBtn" type="button"><i data-lucide="pencil"></i>Soru Editörü</button>
-              <button id="restoreDraftBtn" type="button" title="Kaydedilen soru paketini aç"><i data-lucide="rotate-ccw"></i>Taslağı Geri Yükle</button>
-            </div>
-          </div>
-
-          <div id="floatingDock" class="floating-dock hidden">
-            <span id="loadedCountText">0 öğe yüklendi</span>
-            <button id="dockAddBtn" type="button" title="Soru Ekle"><i data-lucide="plus"></i></button>
-            <button id="dockClearBtn" type="button" title="Tüm Soruları Kaldır"><i data-lucide="circle-x"></i></button>
-            <button id="dockSaveBtn" type="button" title="Soruları Kaydet"><i data-lucide="save"></i></button>
-          </div>
-        </section>
       </main>
     </div>
 
@@ -245,8 +282,8 @@
       <div class="crop-start-card">
         <label id="cropStartDrop" class="crop-start-zone" title="Kırpılacak dosyayı seç">
           <i class="crop-start-icon" data-lucide="download"></i>
-          <p><strong>Kırpılacak dosyayı seçin</strong> veya bu alana sürükleyin</p>
-          <span>Soru kesimi için desteklenen dosya türleri:</span>
+          <p><strong>PDF veya görsel dosyalarını buraya bırak</strong> ya da cihazından seç</p>
+          <span>Desteklenen soru kaynağı biçimleri:</span>
           <div class="crop-file-types">
             <em><i data-lucide="file-text"></i>PDF</em>
             <em><i data-lucide="image"></i>Görsel Dosyalar</em>
@@ -328,7 +365,7 @@
 
     <div id="gapModal" class="overlay hidden" aria-hidden="true">
       <div class="dialog gap-dialog">
-        <header>BOŞLUK MİKTARINI AYARLAYIN</header>
+        <header>Soru Aralığı</header>
         <div class="gap-illustration">
           <div class="fake-question"><b id="gapFirstNo">1.</b><span></span><span></span><span></span><span></span><span></span></div>
           <div class="gap-ruler"><em id="gapValueLabel">35 mm</em></div>
@@ -396,7 +433,7 @@
 
     <div id="splitModal" class="overlay hidden" aria-hidden="true">
       <div class="dialog split-dialog">
-        <header>TESTİ AYIR</header>
+        <header>Bölüm Ayırma</header>
         <div class="dialog-body split-body">
           <input id="splitBeforeName" type="text" placeholder="Bölüm Adı" />
           <p><b>Soru Aralığı:</b> <span id="splitBeforeRange">1 - 1</span></p>
@@ -415,15 +452,15 @@
 
     <div id="otherSettingsModal" class="overlay hidden" aria-hidden="true">
       <div class="dialog">
-        <header>DİĞER AYARLAR</header>
+        <header>Ek Baskı Seçenekleri</header>
         <div class="dialog-body checks">
-          <label><input id="lineTextToggle" type="checkbox" />Çizgi üzerine yazı ekle</label>
-          <input id="lineTextValue" type="text" placeholder="Çizgi üzerindeki yazı" aria-label="Çizgi üzerindeki yazı" />
-          <label><input id="compactMeta" type="checkbox" />Açıklama boşluğunu kaldır</label>
-          <label><input id="preserveTitleCase" type="checkbox" />Otomatik harf büyütmeyi iptal et</label>
-          <label><input id="centerMeta" type="checkbox" />Açıklama metnini ortala</label>
-          <label><input id="negativeWatermark" type="checkbox" />Filigran dönme açısını negatif yönlü ayarla</label>
-          <label><input id="hideBooklet" type="checkbox" />Kitapçık türünü gizle</label>
+          <label><input id="lineTextToggle" type="checkbox" />Üst ayırıcı çizgide metin göster</label>
+          <input id="lineTextValue" type="text" placeholder="Çizgi üstü metni" aria-label="Çizgi üstü metni" />
+          <label><input id="compactMeta" type="checkbox" />Açıklama alanını sıkıştır</label>
+          <label><input id="preserveTitleCase" type="checkbox" />Başlıklarda büyük harf dönüşümünü kapat</label>
+          <label><input id="centerMeta" type="checkbox" />Üst bilgi satırını ortala</label>
+          <label><input id="negativeWatermark" type="checkbox" />Filigran açısını ters yöne çevir</label>
+          <label><input id="hideBooklet" type="checkbox" />Kitapçık harfini kâğıtta gizle</label>
         </div>
         <div class="dialog-actions">
           <button id="otherSettingsOkBtn" class="primary-action small" type="button">TAMAM</button>
@@ -434,7 +471,7 @@
 
     <div id="watermarkModal" class="overlay hidden" aria-hidden="true">
       <div class="dialog watermark-dialog">
-        <header>FİLİGRAN EKLE</header>
+        <header>Filigran Ayarları</header>
         <div class="dialog-body">
           <div class="watermark-types">
             <label class="radio-line"><input type="radio" name="watermarkType" value="text" checked />Metin Filigranı</label>
@@ -461,7 +498,7 @@
 
     <div id="marginsModal" class="overlay hidden" aria-hidden="true">
       <div class="dialog margins-dialog">
-        <header>ÖZEL KENAR BOŞLUKLARI</header>
+        <header>Özel Kenar Boşlukları</header>
         <div class="margins-body">
           <div class="margin-inputs">
             <label>Üst:<input id="marginTop" type="number" min="0" step="0.1" value="1.5" /></label>
@@ -485,7 +522,7 @@
       <div class="editor-modal">
         <button id="closeEditorBtn" class="editor-close" type="button"><i data-lucide="x"></i></button>
         <div class="editor-menu">
-          <div class="editor-title">Soru Editörü</div>
+          <div class="editor-title">Soru Yazım Editörü</div>
           <div class="menu-wrap">
             <button id="toolsMenuBtn" type="button">Araçlar</button>
             <div id="toolsDropdown" class="tools-dropdown hidden">
@@ -530,7 +567,7 @@
 
     <div id="drawingModal" class="overlay hidden" aria-hidden="true">
       <div class="drawing-modal">
-        <header>ÇİZİM ARACI <span>BETA</span></header>
+        <header>Çizim Stüdyosu <span>BETA</span></header>
         <div id="drawingHint" class="drawing-hint">Önce yazılacak metnin konumunu belirleyin.</div>
         <aside class="drawing-tools">
           <button data-tool="point" type="button" title="Nokta">A</button>
@@ -562,7 +599,7 @@
 
     <div id="documentModal" class="overlay hidden" aria-hidden="true">
       <div class="document-modal">
-        <header>DOKÜMANLAR <button id="closeDocumentBtn" type="button"><i data-lucide="x"></i></button></header>
+        <header>Sınav Önizleme ve PDF <button id="closeDocumentBtn" type="button"><i data-lucide="x"></i></button></header>
         <div class="doc-body">
           <section class="doc-preview">
             <article id="finalPaper" class="final-paper"></article>
@@ -589,7 +626,7 @@
 
     <div id="emailModal" class="overlay hidden" aria-hidden="true">
       <div class="dialog email-dialog">
-        <header>E-POSTA İLE GÖNDER</header>
+        <header>E-Posta ile Gönder</header>
         <div class="dialog-body email-body">
           <label>
             Alıcı e-posta
@@ -647,7 +684,7 @@
 
     <div id="cropSettingsModal" class="overlay hidden" aria-hidden="true">
       <div class="dialog">
-        <header>KIRPMA AYARLARI</header>
+        <header>Kırpma Ayarları</header>
         <div class="dialog-body crop-settings-body">
           <label>Yakınlaştırma <select id="cropZoom" aria-label="Kırpma yakınlaştırması">
             <option value="fit">Genişliğe sığdır</option><option value="1">%100</option>
@@ -661,7 +698,7 @@
     </div>
     <div id="cropTextModal" class="overlay hidden" aria-hidden="true">
       <div class="dialog crop-text-dialog" role="dialog" aria-modal="true" aria-labelledby="cropTextTitle">
-        <header id="cropTextTitle">METİN EKLE</header>
+        <header id="cropTextTitle">Metin Ekle</header>
         <div class="dialog-body"><label for="cropTextValue">Metin</label><textarea id="cropTextValue" rows="4" maxlength="500"></textarea></div>
         <div class="dialog-actions"><button id="addCropTextBtn" class="primary-action small" type="button">EKLE</button><button data-close-modal class="soft-action small" type="button">İPTAL</button></div>
       </div>
@@ -701,7 +738,7 @@
     <script src="./vendor/lucide.min.js"></script>
     <script src="./vendor/html2canvas.min.js"></script>
     <script src="./vendor/jspdf.umd.min.js"></script>
-    <script src="./app.js?v=20261216-1"></script>
+    <script src="./app.js?v=20261216-2"></script>
     <script>
       if ("serviceWorker" in navigator && window.isSecureContext) {
         window.addEventListener("load", () => {

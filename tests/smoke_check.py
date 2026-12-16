@@ -79,7 +79,7 @@ def main() -> int:
     check(not missing, "All local resources referenced by the application HTML exist" + (f": {missing}" if missing else ""))
 
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    check(manifest.get("name") == "Aren Academy TestMaker", "PWA manifest has the expected application name")
+    check(manifest.get("name") == "Aren Sınav Atölyesi", "PWA manifest has the expected application name")
     icon_paths = [icon["src"] for icon in manifest.get("icons", []) if "src" in icon]
     check(bool(icon_paths), "PWA manifest declares at least one icon")
     missing_icons = [path for path in icon_paths if not (APP / path).is_file()]

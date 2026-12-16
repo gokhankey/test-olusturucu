@@ -52,7 +52,7 @@ document.querySelector("#run").onclick = async () => {
   output.length = 0;
   try {
     check(typeof w.html2canvas === "function" && !!w.jspdf, "Local PDF dependencies");
-    check(d.title==="Aren Academy TestMaker" && d.querySelector(".brand strong")?.textContent.trim()==="Aren Academy TestMaker" && d.querySelector(".brand-logo")?.getAttribute("src")==="./aren-logo-white.png", "Aren Academy branding and logo");
+    check(d.title==="Aren Sınav Atölyesi" && d.querySelector(".brand strong")?.textContent.trim()==="Aren Sınav Atölyesi" && d.querySelector(".brand-logo")?.getAttribute("src")==="./aren-logo-navy.png", "Aren Academy branding and logo");
     const layoutField=d.querySelector("#paperLayoutField");
     const layoutPopover=d.querySelector("#layoutPreviewPopover");
     layoutField.dispatchEvent(new w.PointerEvent("pointerenter",{pointerType:"mouse"}));

@@ -4,6 +4,7 @@ Notable project changes are recorded here.
 
 ## Unreleased
 
+- Rebranded the application to **Aren Sınav Atölyesi** and redesigned the interface with an original Modern Studio layout (light topbar, left question canvas, right tabbed inspector) and Aren Academy Editorial palette, along with refreshed Turkish UI copy.
 - Added five exam page layout templates (`classic`, `academic`, `ribbon`, `form`, `minimal`) with live layout preview.
 - Added multi-question batch selection and layout controls (expand/collapse width, height adjustment, and batch move).
 - Added pen and text annotation tools and single/bulk PDF removal in the crop workspace.

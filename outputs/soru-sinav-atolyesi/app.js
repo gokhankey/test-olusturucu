@@ -3045,7 +3045,7 @@ function positionLayoutPreview() {
   const popover = els.layoutPreviewPopover;
   const width = Math.min(500, window.innerWidth - 24);
   popover.style.width = `${width}px`;
-  let left = window.innerWidth >= 850 ? anchor.right + 12 : anchor.left;
+  let left = window.innerWidth >= 850 ? (anchor.left > window.innerWidth / 2 ? anchor.left - width - 12 : anchor.right + 12) : anchor.left;
   left = Math.max(12, Math.min(left, window.innerWidth - width - 12));
   const height = Math.min(popover.scrollHeight, window.innerHeight - 24);
   let top = window.innerWidth >= 850 ? anchor.top : anchor.bottom + 8;
@@ -3446,7 +3446,7 @@ async function createDocumentPdfFile() {
     const targets = Array.from(els.finalPaper.querySelectorAll(".paper-page"));
     if (!targets.length) throw new Error("Önce kağıdı hazırlayın");
     const pdf = new window.jspdf.jsPDF({ orientation: els.orientation.value, unit: "mm", format: [layout.widthMm, layout.heightMm], compress: true });
-    pdf.setProperties({ title, creator: "Aren Academy TestMaker" });
+    pdf.setProperties({ title, creator: "Aren Sınav Atölyesi" });
     for (let i = 0; i < targets.length; i++) {
       const canvas = await renderPaperElementToCanvas(targets[i]);
       if (i) pdf.addPage([layout.widthMm, layout.heightMm], els.orientation.value);

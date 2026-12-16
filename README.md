@@ -1,9 +1,9 @@
-# Aren Academy TestMaker
+# Aren Sınav Atölyesi
 
 ![Pages deployment](https://github.com/gokhankey/test-olusturucu/actions/workflows/pages.yml/badge.svg)
 ![Quality checks](https://github.com/gokhankey/test-olusturucu/actions/workflows/quality.yml/badge.svg)
 
-**Aren Academy TestMaker**, öğretmenlerin PDF ve görsellerinden soru seçerek yazılı kâğıdı, yaprak test ve deneme sınavı hazırlamasına yardımcı olan tarayıcı tabanlı bir araçtır.
+**Aren Sınav Atölyesi**, öğretmenlerin PDF ve görsellerinden soru seçerek yazılı kâğıdı, yaprak test ve deneme sınavı hazırlamasına yardımcı olan tarayıcı tabanlı bir sınav tasarım stüdyosudur.
 
 - **Canlı uygulama:** https://gokhankey.github.io/test-olusturucu/
 - **Kaynak kod:** https://github.com/gokhankey/test-olusturucu
@@ -12,7 +12,7 @@
 
 ## Neden geliştirildi?
 
-Sınav hazırlarken soruları farklı PDF ve görsellerden tek tek alıp düzenlemek, sayfaya yerleştirmek ve çıktı hazırlamak zaman alır. TestMaker bu işlemleri tek bir çalışma alanında birleştirmek amacıyla geliştirildi. Proje, bir matematik öğretmeninin günlük sınav hazırlama ihtiyacından doğmuştur.
+Sınav hazırlarken soruları farklı PDF ve görsellerden tek tek alıp düzenlemek, sayfaya yerleştirmek ve çıktı hazırlamak zaman alır. Aren Sınav Atölyesi bu işlemleri tek bir çalışma alanında birleştirmek amacıyla geliştirildi. Proje, bir matematik öğretmeninin günlük sınav hazırlama ihtiyacından doğmuştur.
 
 ## Özellikler
 
@@ -44,11 +44,11 @@ Aşağıdaki görseller, uygulamanın gerçek arayüzünün Chromium üzerinde m
 
 ### Masaüstü görünümü
 
-![Aren Academy TestMaker masaüstü görünümü](docs/screenshots/testmaker-desktop.png)
+![Aren Sınav Atölyesi masaüstü görünümü](docs/screenshots/testmaker-desktop.png)
 
 ### Mobil görünüm
 
-![Aren Academy TestMaker mobil görünümü](docs/screenshots/testmaker-mobile.png)
+![Aren Sınav Atölyesi mobil görünümü](docs/screenshots/testmaker-mobile.png)
 
 ## Hızlı başlangıç
 
@@ -73,7 +73,7 @@ PDF.js, jsPDF, html2canvas ve Lucide tarayıcı dosyaları uygulamayla birlikte 
 
 ## Veri ve gizlilik yaklaşımı
 
-TestMaker'ın mevcut sürümünde uygulama sunucusu, kullanıcı hesabı veya bulut veri tabanı bulunmaz. PDF ve görseller tarayıcı içinde işlenir; uygulama taslakları aynı tarayıcının yerel depolama alanına kaydeder. Uygulama kodunda harici bir API'ye dosya yükleyen bir istek bulunmamaktadır.
+Aren Sınav Atölyesi'nin mevcut sürümünde uygulama sunucusu, kullanıcı hesabı veya bulut veri tabanı bulunmaz. PDF ve görseller tarayıcı içinde işlenir; uygulama taslakları aynı tarayıcının yerel depolama alanına kaydeder. Uygulama kodunda harici bir API'ye dosya yükleyen bir istek bulunmamaktadır.
 
 - Taslaklar aynı cihaz ve tarayıcı profili içinde saklanır; başka cihazlarla otomatik eşitlenmez.
 - Tarayıcı site verileri temizlenirse kaydedilmiş taslaklar silinebilir.
@@ -152,7 +152,7 @@ Uygulamayla birlikte dağıtılan üçüncü taraf kütüphaneler kendi lisansla
 
 # English
 
-**Aren Academy TestMaker** is a browser-based tool that helps teachers prepare written exams, worksheets, and mock exams from questions selected from existing PDFs and images.
+**Aren Sınav Atölyesi** is a browser-based exam design studio that helps teachers prepare written exams, worksheets, and mock exams from questions selected from existing PDFs and images.
 
 The project grew out of a mathematics teacher's practical need to collect, crop, arrange, and export exam questions without moving files to a server.
 
