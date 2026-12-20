@@ -10,7 +10,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./aren-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./aren-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261220-2" />
+    <link rel="stylesheet" href="./styles.css?v=20261220-4" />
   </head>
   <body>
     <div class="app-shell">
@@ -36,6 +36,11 @@
         </nav>
 
         <div class="account-actions">
+          <button id="whatsNewBtn" class="whats-new-trigger" type="button" aria-label="Yeni özellikleri gör">
+            <i data-lucide="sparkles"></i>
+            <span class="whats-new-trigger-text">Yenilikler</span>
+            <b class="new-feature-badge">YENİ</b>
+          </button>
           <a class="feedback-link" href="https://docs.google.com/forms/d/e/1FAIpQLSeoLApO3249YqNCGbDZki9_n2WVSh3_Axt1mPJTjaFW5gY3mg/viewform" target="_blank" rel="noopener noreferrer" aria-label="Geri bildirim formunu yeni sekmede aç">
             <i data-lucide="message-square-text"></i>
             <span>Geri Bildirim</span>
@@ -170,6 +175,16 @@
                 <button id="layoutPreviewToggle" type="button" aria-label="Sayfa düzenlerini önizle" aria-expanded="false" aria-controls="layoutPreviewPopover" title="Sayfa düzenlerini önizle"><i data-lucide="eye"></i></button>
               </div>
             </div>
+            <label class="paper-layout-field">
+              <span class="field-label-with-badge">Soru yerleşimi <b class="new-feature-badge" data-whats-new-tab="autofit" role="button" tabindex="0" title="Yeni özelliği incele">YENİ</b></span>
+              <select id="autoFitMode" aria-label="Soru yerleşimi">
+                <option value="standard" selected>Standart sütun akışı</option>
+                <option value="balanced">Otomatik dengeli yerleşim</option>
+                <option value="fit-auto">Taşan son sayfayı otomatik sığdır</option>
+                <option value="fit-1">1 sayfaya otomatik sığdır</option>
+                <option value="fit-2">2 sayfaya otomatik sığdır</option>
+              </select>
+            </label>
             <label class="check-row">
               <input id="questionGapToggle" type="checkbox" />
               <span>Sorular arasında çözüm boşluğu bırak</span>
@@ -185,8 +200,40 @@
             </label>
             <label class="check-row">
               <input id="includeOptic" type="checkbox" />
-              <span>Optik cevap formu ekle</span>
+              <span class="field-label-with-badge">Optik cevap formu ekle <b class="new-feature-badge" data-whats-new-tab="customoptic" role="button" tabindex="0" title="Yeni özelliği incele">YENİ</b></span>
             </label>
+            <div id="opticCustomPanel" class="optic-custom-panel hidden" aria-label="Optik form ayarları">
+              <div class="optic-mode-tabs" role="group" aria-label="Optik form türü">
+                <button type="button" class="optic-mode-tab active" data-optic-mode="auto" aria-pressed="true">Otomatik oluştur</button>
+                <button type="button" class="optic-mode-tab" data-optic-mode="custom" aria-pressed="false">Kendi optiğini yükle</button>
+              </div>
+              <div id="opticCustomControls" class="optic-custom-controls hidden">
+                <label id="opticUploadZone" class="optic-upload-btn" title="Optik form görseli veya PDF yükle">
+                  <i data-lucide="upload"></i>
+                  <span id="opticUploadLabel">Optik form seç (PNG, JPG, PDF)</span>
+                  <input id="opticFileInput" type="file" accept="image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.webp" />
+                </label>
+                <div id="opticPreviewCard" class="optic-preview-card hidden">
+                  <img id="opticPreviewImg" alt="Yüklenen optik form önizlemesi" />
+                  <div class="optic-preview-meta">
+                    <strong id="opticPreviewName">optik-form.png</strong>
+                    <button id="clearCustomOpticBtn" type="button" class="link-button">Kaldır</button>
+                  </div>
+                </div>
+                <label class="optic-field-row">
+                  <span>Konum</span>
+                  <select id="opticPlacement" aria-label="Özel optik form konumu">
+                    <option value="inline">Soruların devamına ekle</option>
+                    <option value="newPage">Ayrı sayfaya yerleştir</option>
+                    <option value="firstPageBottom">İlk sayfanın altına sabitle</option>
+                  </select>
+                </label>
+                <label class="optic-field-row">
+                  <span>Genişlik <b id="opticWidthLabel">%100</b></span>
+                  <input id="opticWidthRange" type="range" min="35" max="100" step="5" value="100" aria-label="Özel optik form genişliği" />
+                </label>
+              </div>
+            </div>
             <button id="preparePaperBtn" class="primary-action" type="button">
               <i data-lucide="file-check-2"></i>
               <span>Sınavı Önizle ve PDF Al</span>
@@ -359,6 +406,11 @@
             <output id="pdfZoomValue" aria-live="off">100%</output>
             <button id="pdfZoomInBtn" type="button" title="Yakınlaştır" aria-label="Yakınlaştır"><i data-lucide="plus"></i></button>
           </div>
+          <button id="autoDetectCropsBtn" class="auto-detect-btn" type="button" title="Bu sayfadaki soruları otomatik bul ve kutula">
+            <i data-lucide="wand-sparkles"></i>
+            <span>Otomatik Seç</span>
+            <b class="new-feature-badge">YENİ</b>
+          </button>
           <span id="pdfQuestionTotal">Toplam Soru: 0</span>
           <button id="uploadPdfQuestionsBtn" class="upload-button" type="button">
             <i data-lucide="cloud-upload"></i>
@@ -824,6 +876,15 @@
           <aside class="doc-side">
             <div class="doc-title"><span>PDF</span><strong id="docName">MATEMATİK</strong></div>
             <label id="docGroupWrap" class="hidden">Kitapçık<select id="docGroupSelect" aria-label="Kitapçık"></select></label>
+            <label class="doc-autofit-wrap"><span class="field-label-with-badge">Sayfa yerleşimi <b class="new-feature-badge">YENİ</b></span>
+              <select id="docAutoFitSelect" aria-label="Önizleme sayfa yerleşimi">
+                <option value="standard">Standart sütun akışı</option>
+                <option value="balanced">Otomatik dengeli yerleşim</option>
+                <option value="fit-auto">Taşan son sayfayı sığdır</option>
+                <option value="fit-1">1 sayfaya sığdır</option>
+                <option value="fit-2">2 sayfaya sığdır</option>
+              </select>
+            </label>
             <p id="docInfoLine">Sayfa: 1 <span>Boyut: 215 KB</span></p>
             <button id="sideDownloadBtn" type="button"><i data-lucide="cloud-download"></i>Bilgisayarıma indir</button>
             <button id="sideEmailBtn" type="button"><i data-lucide="mail"></i>E-Posta ile gönder</button>
@@ -943,11 +1004,106 @@
         </footer>
       </div>
     </div>
+    <div id="whatsNewModal" class="overlay hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle">
+      <div class="whats-new-dialog">
+        <header class="whats-new-header">
+          <div class="whats-new-title-wrap">
+            <span class="new-feature-badge">YENİ ÖZELLİK</span>
+            <h2 id="whatsNewTitle">Öğretmen Geri Bildirimleriyle Eklenen Yenilikler</h2>
+          </div>
+          <button data-close-modal class="close-button" type="button" aria-label="Kapat"><i data-lucide="x"></i></button>
+        </header>
+        <div class="whats-new-tabs" role="tablist" aria-label="Yeni özellikler">
+          <button type="button" class="whats-new-tab active" role="tab" aria-selected="true" data-whats-new-select="autodetect">PDF Otomatik Seç</button>
+          <button type="button" class="whats-new-tab" role="tab" aria-selected="false" data-whats-new-select="autofit">Otomatik Yerleşim</button>
+          <button type="button" class="whats-new-tab" role="tab" aria-selected="false" data-whats-new-select="customoptic">Kendi Optik Formun</button>
+        </div>
+        <div class="whats-new-body">
+          <section class="whats-new-pane active" data-whats-new-pane="autodetect">
+            <ul class="whats-new-points">
+              <li><span class="wn-check">✓</span><span>PDF Kırpıcı altındaki <strong>Otomatik Seç</strong> butonu sayfadaki soruları tek tıkla bulup kutular.</span></li>
+              <li><span class="wn-check">✓</span><span>Tek veya iki sütunlu test sayfalarını okuma sırasıyla otomatik numaralandırarak ayırır.</span></li>
+              <li><span class="wn-check">✓</span><span>İsterseniz kutuları onaylamadan önce düzenleyebilir, ardından <strong>Yükle</strong> ile sınava aktarabilirsiniz.</span></li>
+            </ul>
+            <div class="whats-new-stage stage-autodetect" aria-hidden="true">
+              <div class="wn-pdf-sheet">
+                <div class="wn-col-line"></div>
+                <div class="wn-q wn-q1"><i></i><i></i><i></i><span class="wn-crop-box wn-b1"><em>1. Soru</em></span></div>
+                <div class="wn-q wn-q2"><i></i><i></i><i></i><span class="wn-crop-box wn-b2"><em>2. Soru</em></span></div>
+                <div class="wn-q wn-q3"><i></i><i></i><i></i><span class="wn-crop-box wn-b3"><em>3. Soru</em></span></div>
+                <div class="wn-q wn-q4"><i></i><i></i><i></i><span class="wn-crop-box wn-b4"><em>4. Soru</em></span></div>
+              </div>
+              <div class="wn-mock-btn wn-detect-btn">✦ Otomatik Seç</div>
+              <div class="wn-cursor wn-cursor-detect">
+                <svg viewBox="0 0 24 24" fill="#0f2f57" stroke="#fff" stroke-width="1.6"><path d="M5 3l14 9-6.5 1.5L9.5 20z"/></svg>
+              </div>
+            </div>
+          </section>
+
+          <section class="whats-new-pane" data-whats-new-pane="autofit" hidden>
+            <ul class="whats-new-points">
+              <li><span class="wn-check">✓</span><span><strong>Soru yerleşimi</strong> menüsünden tek tıkla <strong>Otomatik dengeli</strong> veya <strong>Taşan son sayfayı sığdır</strong> seçebilirsiniz.</span></li>
+              <li><span class="wn-check">✓</span><span>Son sayfaya 1–2 soru taşmasını önler, sınavı <strong>1</strong> veya <strong>2 sayfaya</strong> okunaklı biçimde dengeler.</span></li>
+              <li><span class="wn-check">✓</span><span><strong>Sınav Önizleme</strong> sağ panelinden de anında değiştirip sonucu canlı görebilirsiniz.</span></li>
+            </ul>
+            <div class="whats-new-stage stage-autofit" aria-hidden="true">
+              <div class="wn-fit-pill">Taşan son sayfayı sığdır ▾</div>
+              <div class="wn-pages-row">
+                <div class="wn-mini-a4 wn-page-1">
+                  <div class="wn-mini-title">Sayfa 1</div>
+                  <div class="wn-mini-cols">
+                    <div class="wn-slot wn-s1"></div>
+                    <div class="wn-slot wn-s2"></div>
+                    <div class="wn-slot wn-s3"></div>
+                    <div class="wn-slot wn-s4"></div>
+                  </div>
+                </div>
+                <div class="wn-mini-a4 wn-page-2">
+                  <div class="wn-mini-title">Sayfa 2</div>
+                  <div class="wn-spill-card"></div>
+                </div>
+              </div>
+              <div class="wn-fit-done">✓ 1 Sayfaya Dengeli Sığdırıldı</div>
+              <div class="wn-cursor wn-cursor-fit">
+                <svg viewBox="0 0 24 24" fill="#0f2f57" stroke="#fff" stroke-width="1.6"><path d="M5 3l14 9-6.5 1.5L9.5 20z"/></svg>
+              </div>
+            </div>
+          </section>
+
+          <section class="whats-new-pane" data-whats-new-pane="customoptic" hidden>
+            <ul class="whats-new-points">
+              <li><span class="wn-check">✓</span><span><strong>Optik cevap formu ekle</strong> altında <strong>Kendi optiğini yükle</strong> seçeneğiyle kurum/yayın formunuzu (PNG, JPG, PDF) ekleyin.</span></li>
+              <li><span class="wn-check">✓</span><span>Formu <strong>soruların devamına</strong>, <strong>ayrı sayfaya</strong> veya <strong>ilk sayfanın altına sabitle</strong> seçeneğiyle konumlandırın.</span></li>
+              <li><span class="wn-check">✓</span><span>Genişlik kaydırıcısı ile optik form boyutunu sınav kâğıdına tam oturtun.</span></li>
+            </ul>
+            <div class="whats-new-stage stage-customoptic" aria-hidden="true">
+              <div class="wn-optic-a4">
+                <div class="wn-optic-head">MATEMATİK SINAVI</div>
+                <div class="wn-optic-qs"><span></span><span></span><span></span><span></span></div>
+                <div class="wn-optic-slot">Optik form alanı</div>
+                <div class="wn-optic-card">
+                  <strong>KURUM OPTİK FORMU</strong>
+                  <div class="wn-bubbles">
+                    <span>● ○ ○ ○</span><span>○ ● ○ ○</span><span>○ ○ ● ○</span>
+                  </div>
+                </div>
+              </div>
+              <div class="wn-optic-badge">PNG / JPG / PDF · %85</div>
+            </div>
+          </section>
+        </div>
+        <footer class="whats-new-footer">
+          <button id="dismissWhatsNewForeverBtn" class="whats-new-dismiss-link" type="button">Tekrar Gösterme</button>
+          <button id="closeWhatsNewBtn" class="primary-action small" type="button">TAMAM</button>
+        </footer>
+      </div>
+    </div>
+
     <script src="./vendor/pdf.min.js"></script>
     <script src="./vendor/lucide.min.js"></script>
     <script src="./vendor/html2canvas.min.js"></script>
     <script src="./vendor/jspdf.umd.min.js"></script>
-    <script src="./app.js?v=20261220-2"></script>
+    <script src="./app.js?v=20261220-4"></script>
     <script>
       if ("serviceWorker" in navigator && window.isSecureContext) {
         window.addEventListener("load", () => {

@@ -726,6 +726,77 @@ document.querySelector("#run").onclick = async () => {
     check(!d.querySelector("#editorModal").classList.contains("hidden") && d.querySelector("#questionEditor").textContent.includes("Örnek soru"),"Clicking manual card edit re-opens question in editor");
     w.closeModal(d.querySelector("#editorModal"));
 
+    // 2-week new feature promo badges and animated What's New modal
+    check(w.isNewFeaturePromoActive(Date.parse("2026-12-25T12:00:00+03:00"))===true && w.isNewFeaturePromoActive(Date.parse("2027-01-10T12:00:00+03:00"))===false,"2-week new feature promo window expires automatically");
+    w.applyNewFeaturePromoState(Date.parse("2027-01-10T12:00:00+03:00"));
+    check(w.getComputedStyle(d.querySelector("#whatsNewBtn .new-feature-badge")).display==="none","Expired promo hides YENİ badges automatically");
+    w.applyNewFeaturePromoState();
+    check(w.getComputedStyle(d.querySelector("#whatsNewBtn .new-feature-badge")).display!=="none","Active promo displays YENİ badges");
+    try {
+      d.querySelector("#whatsNewBtn").click();
+      check(!d.querySelector("#whatsNewModal").classList.contains("hidden"),"Yenilikler button opens YENİ ÖZELLİK modal");
+      d.querySelector('[data-whats-new-select="customoptic"]').click();
+      check(!d.querySelector('[data-whats-new-pane="customoptic"]').hidden && d.querySelector('[data-whats-new-pane="autodetect"]').hidden,"What's New tabs switch animated feature panes");
+      d.querySelector("#dismissWhatsNewForeverBtn").click();
+      check(d.querySelector("#whatsNewModal").classList.contains("hidden") && w.localStorage.getItem("aren-sinav-whats-new-20261220")==="1","Tekrar Gösterme closes modal and persists dismissal");
+    } finally {
+      try { w.localStorage.removeItem("aren-sinav-whats-new-20261220"); } catch {}
+      try { w.sessionStorage.removeItem("aren-sinav-whats-new-session-20261220"); } catch {}
+    }
+
+    // Custom optical form upload & placement
+    w.applyDraft({questions:Array.from({length:4},(_,i)=>({id:"co-"+i,kind:"manual",html:"<p>Örnek soru "+i+"</p>",loaded:true,answer:"A"})),sections:[{id:"co-sec",start:0,title:""}],settings:{globalGap:0,watermark:{enabled:false},customOptic:{mode:"custom",src:source,name:"okul-optik.png",widthPercent:75,placement:"firstPageBottom"}},fields:{paperSize:"a4",orientation:"portrait",pageLayout:"classic",includeAnswerKey:false,includeOptic:true,groupName:"Grup Yok"}});
+    check(!d.querySelector("#opticCustomPanel").classList.contains("hidden") && !d.querySelector("#opticCustomControls").classList.contains("hidden"),"Custom optical form panel opens when selected");
+    await w.openDocumentPreview();
+    const pinnedImg=d.querySelector('.paper-page[data-page="1"] .final-optic-custom img');
+    check(Boolean(pinnedImg) && pinnedImg.style.width==="75%" && !d.querySelector(".optic-row"),"Custom optical form pins to Page 1 bottom at 75% without auto bubbles");
+    check([...d.querySelectorAll(".paper-content")].every(content=>content.getBoundingClientRect().bottom<content.closest(".paper-page").querySelector("footer").getBoundingClientRect().top),"Pinned custom optical form clears Page 1 footer");
+    s.settings.customOptic.placement="newPage";
+    await w.refreshDocumentPreview();
+    const npPages=[...d.querySelectorAll(".paper-page")];
+    check(npPages.length>=2 && Boolean(npPages[npPages.length-1].querySelector(".final-optic-custom")),"Custom optical form newPage placement puts it on its own page");
+    w.closeModal(d.querySelector("#documentModal"));
+
+    // Smart auto-fit pagination
+    const tallCanvas=document.createElement("canvas");tallCanvas.width=420;tallCanvas.height=500;
+    const tCtx=tallCanvas.getContext("2d");tCtx.fillStyle="#ffffff";tCtx.fillRect(0,0,420,500);tCtx.fillStyle="#1e293b";tCtx.fillRect(24,24,372,452);
+    const tallSrc=tallCanvas.toDataURL("image/png");
+    w.applyDraft({questions:Array.from({length:6},(_,i)=>({id:"fit-"+i,kind:"image",src:tallSrc,loaded:true,answer:"B"})),sections:[{id:"fit-sec",start:0,title:""}],settings:{globalGap:0,watermark:{enabled:false}},fields:{paperSize:"a4",orientation:"portrait",pageLayout:"classic",columnCount:"2",includeAnswerKey:false,includeOptic:false,groupName:"Grup Yok",autoFitMode:"standard"}});
+    check(s.settings.customOptic.mode==="auto" && d.querySelector("#autoFitMode").value==="standard","applyDraft resets customOptic and autoFitMode cleanly");
+    await w.openDocumentPreview();
+    const stdCount=d.querySelectorAll(".paper-page").length;
+    d.querySelector("#docAutoFitSelect").value="fit-1";
+    d.querySelector("#docAutoFitSelect").dispatchEvent(new w.Event("change",{bubbles:true}));
+    const fitWaitStart=Date.now();
+    await new Promise(resolve=>setTimeout(resolve,80));
+    while ((d.querySelector("#docAutoFitSelect").disabled || d.querySelector(".paper-loading")) && Date.now()-fitWaitStart<8000) await new Promise(resolve=>setTimeout(resolve,40));
+    const fit1Count=d.querySelectorAll(".paper-page").length;
+    check(stdCount>=2 && fit1Count===1,`Auto-fit 1-page mode collapses multi-page test onto 1 page (${stdCount} -> ${fit1Count})`);
+    check([...d.querySelectorAll(".paper-content")].every(content=>content.getBoundingClientRect().bottom<content.closest(".paper-page").querySelector("footer").getBoundingClientRect().top),"Auto-fit page clears footer");
+    w.closeModal(d.querySelector("#documentModal"));
+
+    // PDF one-click auto-detect questions (2-column page with central divider)
+    const examCanvas=document.createElement("canvas");examCanvas.width=800;examCanvas.height=1100;
+    const eCtx=examCanvas.getContext("2d");eCtx.fillStyle="#ffffff";eCtx.fillRect(0,0,800,1100);
+    eCtx.fillStyle="#111827";eCtx.fillRect(399,60,2,980);
+    const drawBlock=(x,y)=>{for(let r=0;r<5;r++)eCtx.fillRect(x,y+r*22,290,10);};
+    drawBlock(55,140);drawBlock(55,540);drawBlock(455,140);drawBlock(455,540);
+    const examBlob=await new Promise(resolve=>examCanvas.toBlob(resolve,"image/png"));
+    const examFile=new w.File([examBlob],"auto-detect-test.png",{type:"image/png"});
+    w.applyDraft({questions:[],sections:[{id:"ad-sec",start:0,title:""}],settings:{globalGap:0,watermark:{enabled:false}},fields:{}});
+    await w.loadCropSources([examFile],true);
+    const waitStart=Date.now();
+    while ((s.cropRendering || !d.querySelector("#pdfCanvas").width) && Date.now()-waitStart<5000) await new Promise(resolve=>setTimeout(resolve,30));
+    await new Promise(resolve=>setTimeout(resolve,120));
+    d.querySelector("#autoDetectCropsBtn").click();
+    const detected=s.questions.filter(q=>q.source==="auto-detect-test.png");
+    check(detected.length===4 && detected.every(q=>!q.loaded),`Auto-detect finds all 4 questions on a 2-column page as pending crops (got ${detected.length})`);
+    check(detected[0].box.x<0.45 && detected[1].box.x<0.45 && detected[0].box.y<detected[1].box.y && detected[2].box.x>0.5 && detected[3].box.x>0.5 && detected[2].box.y<detected[3].box.y,"Auto-detect orders boxes in 2-column reading order");
+    d.querySelector("#autoDetectCropsBtn").click();
+    check(s.questions.filter(q=>q.source==="auto-detect-test.png").length===4,"Running auto-detect twice adds no duplicate crops");
+    d.querySelector("#uploadPdfQuestionsBtn").click();
+    check(s.questions.filter(q=>q.source==="auto-detect-test.png" && q.loaded).length===4,"Uploading auto-detected crops loads all 4 questions");
+
     result.textContent=output.join("\n")+"\nALL CHECKS PASSED";
   } catch(error) {result.textContent=output.join("\n")+"\nERROR: "+error.stack;}
 };

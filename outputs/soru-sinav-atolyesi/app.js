@@ -1,6 +1,13 @@
 const storageKey = "soru-sinav-atolyesi-draft-v2";
 const cropSourceDbName = "aren-academy-testmaker-crop-sources";
+const NEW_FEATURE_EXPIRES_AT = Date.parse("2027-01-04T23:59:59+03:00");
+const WHATS_NEW_DISMISSED_KEY = "aren-sinav-whats-new-20261220";
+const WHATS_NEW_SESSION_KEY = "aren-sinav-whats-new-session-20261220";
 let cropSourceDbPromise;
+
+function defaultCustomOptic() {
+  return { mode: "auto", src: "", name: "", widthPercent: 100, placement: "inline" };
+}
 
 const state = {
   examKind: "written",
@@ -77,6 +84,7 @@ const state = {
     margins: { top: 1.5, bottom: 1.5, left: 1.5, right: 1.5 },
     watermark: { enabled: false, type: "text", text: "", image: "", opacity: 20, size: 90, angle: 45, color: "#000000" },
     printOptions: { lineTextToggle: false, lineTextValue: "", compactMeta: false, preserveTitleCase: false, centerMeta: false, negativeWatermark: false, hideBooklet: false },
+    customOptic: defaultCustomOptic(),
   },
 };
 
@@ -111,6 +119,23 @@ const els = {
   includeTeacher: $("#includeTeacher"),
   includeAnswerKey: $("#includeAnswerKey"),
   includeOptic: $("#includeOptic"),
+  autoFitMode: $("#autoFitMode"),
+  opticCustomPanel: $("#opticCustomPanel"),
+  opticCustomControls: $("#opticCustomControls"),
+  opticFileInput: $("#opticFileInput"),
+  opticUploadLabel: $("#opticUploadLabel"),
+  opticPreviewCard: $("#opticPreviewCard"),
+  opticPreviewImg: $("#opticPreviewImg"),
+  opticPreviewName: $("#opticPreviewName"),
+  clearCustomOpticBtn: $("#clearCustomOpticBtn"),
+  opticPlacement: $("#opticPlacement"),
+  opticWidthRange: $("#opticWidthRange"),
+  opticWidthLabel: $("#opticWidthLabel"),
+  autoDetectCropsBtn: $("#autoDetectCropsBtn"),
+  whatsNewBtn: $("#whatsNewBtn"),
+  whatsNewModal: $("#whatsNewModal"),
+  closeWhatsNewBtn: $("#closeWhatsNewBtn"),
+  dismissWhatsNewForeverBtn: $("#dismissWhatsNewForeverBtn"),
   preparePaperBtn: $("#preparePaperBtn"),
   smartLayout: $("#smartLayout"),
   watermarkToggle: $("#watermarkToggle"),
@@ -296,6 +321,7 @@ const els = {
   closeDocumentBtn: $("#closeDocumentBtn"),
   finalPaper: $("#finalPaper"),
   docName: $("#docName"),
+  docAutoFitSelect: $("#docAutoFitSelect"),
   docZoomOutBtn: $("#docZoomOutBtn"),
   docZoomFitBtn: $("#docZoomFitBtn"),
   docZoomInBtn: $("#docZoomInBtn"),
@@ -338,17 +364,20 @@ async function init() {
       "./vendor/pdf.worker.min.js";
   }
 
+  applyNewFeaturePromoState();
   bindEvents();
   buildTableGridPicker();
   updateEquationPreview();
   updateEditorWordStats();
   updateDrawingControlsUi();
   updateCropModeUi();
+  updateCustomOpticUi();
   applyExamMode();
   renderQuestionGrid();
   updateBadges();
   redrawDrawingCanvas();
   refreshIcons();
+  maybeShowWhatsNew();
   await restoreCropSources();
   updateBadges();
 }
@@ -492,6 +521,67 @@ function bindEvents() {
 
   els.writtenType.addEventListener("change", applyExamMode);
   els.includeTeacher.addEventListener("change", applyExamMode);
+  els.includeOptic.addEventListener("change", updateCustomOpticUi);
+  $$("[data-optic-mode]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.settings.customOptic = { ...defaultCustomOptic(), ...state.settings.customOptic, mode: button.dataset.opticMode };
+      updateCustomOpticUi();
+    });
+  });
+  els.opticFileInput?.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (file) await loadCustomOpticFile(file);
+    event.target.value = "";
+  });
+  els.clearCustomOpticBtn?.addEventListener("click", () => {
+    state.settings.customOptic = { ...defaultCustomOptic(), ...state.settings.customOptic, src: "", name: "" };
+    updateCustomOpticUi();
+  });
+  els.opticPlacement?.addEventListener("change", () => {
+    state.settings.customOptic = { ...defaultCustomOptic(), ...state.settings.customOptic, placement: els.opticPlacement.value };
+  });
+  els.opticWidthRange?.addEventListener("input", () => {
+    const widthPercent = clamp(Number(els.opticWidthRange.value) || 100, 35, 100);
+    state.settings.customOptic = { ...defaultCustomOptic(), ...state.settings.customOptic, widthPercent };
+    if (els.opticWidthLabel) els.opticWidthLabel.textContent = `%${widthPercent}`;
+  });
+  els.autoFitMode?.addEventListener("change", () => {
+    if (els.docAutoFitSelect) els.docAutoFitSelect.value = els.autoFitMode.value;
+  });
+  els.docAutoFitSelect?.addEventListener("change", () => {
+    if (els.autoFitMode) els.autoFitMode.value = els.docAutoFitSelect.value;
+    refreshDocumentPreview();
+  });
+  els.autoDetectCropsBtn?.addEventListener("click", autoDetectPageQuestions);
+  els.whatsNewBtn?.addEventListener("click", () => openWhatsNewModal("autodetect"));
+  $$("[data-whats-new-select]").forEach((button) => {
+    button.addEventListener("click", () => selectWhatsNewTab(button.dataset.whatsNewSelect));
+  });
+  $$("[data-whats-new-tab]").forEach((badge) => {
+    badge.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openWhatsNewModal(badge.dataset.whatsNewTab);
+    });
+    badge.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        event.stopPropagation();
+        openWhatsNewModal(badge.dataset.whatsNewTab);
+      }
+    });
+  });
+  els.closeWhatsNewBtn?.addEventListener("click", () => {
+    try { sessionStorage.setItem(WHATS_NEW_SESSION_KEY, "1"); } catch {}
+    closeModal(els.whatsNewModal);
+  });
+  els.dismissWhatsNewForeverBtn?.addEventListener("click", () => {
+    try {
+      localStorage.setItem(WHATS_NEW_DISMISSED_KEY, "1");
+      sessionStorage.setItem(WHATS_NEW_SESSION_KEY, "1");
+    } catch {}
+    closeModal(els.whatsNewModal);
+  });
   els.otherSettingsBtn.addEventListener("click", () => {
     Object.entries(state.settings.printOptions).forEach(([key, value]) => {
       const input = document.getElementById(key);
@@ -4377,13 +4467,14 @@ function getDocumentTitle() {
 }
 
 function setDocumentBusy(busy) {
-  [els.downloadDocBtn, els.sideDownloadBtn, els.sideEmailBtn, els.sidePdfEmailBtn, $("#docGroupSelect")].forEach((button) => { button.disabled = busy; });
+  [els.downloadDocBtn, els.sideDownloadBtn, els.sideEmailBtn, els.sidePdfEmailBtn, $("#docGroupSelect"), els.docAutoFitSelect].forEach((button) => { if (button) button.disabled = busy; });
 }
 
 async function refreshDocumentPreview() {
   const version = (state.documentRenderVersion || 0) + 1;
   state.documentRenderVersion = version;
   state.pdfExportPromise = null;
+  if (els.docAutoFitSelect && els.autoFitMode) els.docAutoFitSelect.value = els.autoFitMode.value || "standard";
   setDocumentBusy(true);
   openModal(els.documentModal);
   try {
@@ -4555,13 +4646,20 @@ function buildPaperHeaderHtml(layout, firstPage, logoSource) {
   return `<header class="paper-header${school ? " has-school" : ""}">${brand}<h1 class="final-title"><span>${title}</span></h1>${schoolHtml}${identity}</header>`;
 }
 
-function buildPaperDividersHtml(layout, columns) {
+function buildCustomOpticHtml() {
+  const co = state.settings.customOptic || defaultCustomOptic();
+  const widthPercent = clamp(Number(co.widthPercent) || 100, 35, 100);
+  return `<section class="final-optic final-optic-custom"><img src="${co.src}" alt="Özel optik form" style="width:${widthPercent}%;max-width:100%;height:auto;display:inline-block" /></section>`;
+}
+
+function buildPaperDividersHtml(layout, columns, bottomInsetPx = 0) {
   if (layout === "minimal" || columns < 2) return "";
+  const bottomStyle = bottomInsetPx > 0 ? `;bottom:${Math.ceil(bottomInsetPx)}px` : "";
   return Array.from({ length: columns - 1 }, (_, index) => {
     const brand = isMemberEdition() && index === Math.floor((columns - 1) / 2) && ["academic", "ribbon"].includes(layout);
     const gutterCenter = (index + 1) * 100 / columns;
     const gutterOffset = ((index + 1) / columns - 0.5) * 18;
-    return `<div class="paper-divider${brand ? " branded" : ""}" style="left:calc(${gutterCenter}% + ${gutterOffset}px)" aria-hidden="true">${brand ? '<span class="paper-divider-label">AREN ACADEMY</span>' : ""}</div>`;
+    return `<div class="paper-divider${brand ? " branded" : ""}" style="left:calc(${gutterCenter}% + ${gutterOffset}px)${bottomStyle}" aria-hidden="true">${brand ? '<span class="paper-divider-label">AREN ACADEMY</span>' : ""}</div>`;
   }).join("");
 }
 
@@ -4627,17 +4725,80 @@ async function buildFinalPaperHtml() {
     const firstHeaderHeight = (await measureHtml(firstHeader, layout.contentWidth)).height;
     const nextHeaderHeight = (await measureHtml(nextHeader, layout.contentWidth)).height;
     const metaHeight = meta ? (await measureHtml(meta, layout.contentWidth)).height : 0;
-    layout.firstPageHeight = layout.contentHeight - firstHeaderHeight - metaHeight - 18;
+    const origFirstPageHeight = layout.contentHeight - firstHeaderHeight - metaHeight - 18;
+    layout.firstPageHeight = origFirstPageHeight;
     layout.nextPageHeight = layout.contentHeight - nextHeaderHeight - 18;
     if (layout.firstPageHeight < 70) throw new Error("Başlık ve açıklama çok uzun. Açıklamayı veya kenar boşluklarını kısaltın.");
-    const items = await buildPrintableQuestionItems(layout, measureHtml);
-    const pages = paginatePrintableItems(items, layout);
+    const co = state.settings.customOptic || defaultCustomOptic();
+    const useCustomOptic = els.includeOptic.checked && co.mode === "custom" && Boolean(co.src);
+    let pinOpticOnFirstPage = false;
+    let pinnedOpticHtml = "";
+    let pinnedOpticHeight = 0;
+    if (useCustomOptic && co.placement === "firstPageBottom") {
+      pinnedOpticHtml = buildCustomOpticHtml();
+      pinnedOpticHeight = (await measureHtml(pinnedOpticHtml, layout.contentWidth)).height;
+      if (origFirstPageHeight - pinnedOpticHeight - 12 >= 90) {
+        layout.firstPageHeight = origFirstPageHeight - pinnedOpticHeight - 12;
+        pinOpticOnFirstPage = true;
+      }
+    }
+    const autoFitMode = els.autoFitMode?.value || "standard";
+    const itemOpts = { useCustomOptic, skipTrailingOptic: pinOpticOnFirstPage };
+    let pages;
+    if (autoFitMode === "standard") {
+      const items = await buildPrintableQuestionItems(layout, measureHtml, itemOpts);
+      pages = paginatePrintableItems(items, layout);
+    } else {
+      const items0 = await buildPrintableQuestionItems(layout, measureHtml, { ...itemOpts, autoScale: 1 });
+      const pages0 = paginatePrintableItems(items0, layout, { forceSmartColumns: true });
+      let targetPages = pages0.length;
+      if (autoFitMode === "fit-1") targetPages = 1;
+      else if (autoFitMode === "fit-2") targetPages = 2;
+      else if (autoFitMode === "fit-auto" && pages0.length > 1) {
+        const lastPage = pages0[pages0.length - 1];
+        const fill = Math.max(...lastPage.columnHeights) / Math.max(1, lastPage.maxHeight);
+        if (fill <= 0.58) targetPages = pages0.length - 1;
+      }
+      if (pages0.length > targetPages) {
+        let low = 0.55;
+        let high = 0.98;
+        let bestPages = null;
+        for (let iter = 0; iter < 5; iter += 1) {
+          const mid = (low + high) / 2;
+          const candItems = await buildPrintableQuestionItems(layout, measureHtml, { ...itemOpts, autoScale: mid });
+          const candPages = paginatePrintableItems(candItems, layout, { forceSmartColumns: true });
+          if (candPages.length <= targetPages) {
+            bestPages = candPages;
+            low = mid;
+          } else {
+            high = mid;
+          }
+        }
+        if (bestPages) pages = bestPages;
+        else {
+          const minItems = await buildPrintableQuestionItems(layout, measureHtml, { ...itemOpts, autoScale: 0.55 });
+          pages = paginatePrintableItems(minItems, layout, { forceSmartColumns: true });
+        }
+      } else {
+        pages = pages0;
+      }
+    }
+    const balancedSpread = autoFitMode === "balanced";
     const footerText = state.settings.printOptions.lineTextToggle ? state.settings.printOptions.lineTextValue : "";
-    return pages.map((page, index) => `<section class="paper-page" data-page="${index + 1}">${index === 0 ? firstHeader : nextHeader}${index === 0 ? meta : ""}<div class="paper-content columns-${layout.columns}" style="min-height:${index === 0 ? layout.firstPageHeight : layout.nextPageHeight}px">${buildPaperDividersHtml(pageLayout, layout.columns)}${renderPrintablePageSections(page.sections, layout.columns)}</div>${buildWatermarkHtml(layout)}<footer>${footerText ? `<small>${escapeHtml(footerText)}</small>` : ""}<span>${index + 1}</span></footer></section>`).join("");
+    return pages.map((page, index) => {
+      const isPinned = index === 0 && pinOpticOnFirstPage;
+      const contentHeightStyle = isPinned ? origFirstPageHeight : (index === 0 ? layout.firstPageHeight : layout.nextPageHeight);
+      const dividerInset = isPinned ? pinnedOpticHeight + 12 : 0;
+      const pinnedHtml = isPinned ? `<div class="pinned-first-page-optic">${pinnedOpticHtml}</div>` : "";
+      return `<section class="paper-page" data-page="${index + 1}">${index === 0 ? firstHeader : nextHeader}${index === 0 ? meta : ""}<div class="paper-content columns-${layout.columns}${isPinned ? " has-pinned-optic" : ""}" style="min-height:${contentHeightStyle}px">${buildPaperDividersHtml(pageLayout, layout.columns, dividerInset)}${renderPrintablePageSections(page.sections, layout.columns, { balancedSpread, maxHeight: page.maxHeight, columnHeights: page.columnHeights })}${pinnedHtml}</div>${buildWatermarkHtml(layout)}<footer>${footerText ? `<small>${escapeHtml(footerText)}</small>` : ""}<span>${index + 1}</span></footer></section>`;
+    }).join("");
   } finally { measure.remove(); }
 }
 
-async function buildPrintableQuestionItems(layout, measureHtml) {
+async function buildPrintableQuestionItems(layout, measureHtml, options = {}) {
+  const autoScale = clamp(Number(options.autoScale || 1), 0.5, 1);
+  const useCustomOptic = Boolean(options.useCustomOptic);
+  const skipTrailingOptic = Boolean(options.skipTrailingOptic);
   const questions = currentDocumentQuestions();
   const numbers = getQuestionNumberMap(questions, false);
   const items = [];
@@ -4653,34 +4814,42 @@ async function buildPrintableQuestionItems(layout, measureHtml) {
       const number = numbers.get(q.id) || "";
       const width = q.expanded ? layout.contentWidth : layout.columnWidth;
       const gap = getQuestionGap(q);
-      const gapCss = q.customGap || state.settings.globalGap > 0 ? `${gap}mm` : "12px";
-      const printWidth = q.expanded ? "100%" : "82%";
+      const gapCss = q.customGap || state.settings.globalGap > 0
+        ? `${Math.round(gap * autoScale * 10) / 10}mm`
+        : `${Math.max(5, Math.round(12 * autoScale))}px`;
+      const basePrintWidth = q.expanded ? 100 : 82;
+      const printWidth = `${Math.round(basePrintWidth * autoScale * 10) / 10}%`;
       const numberHtml = q.asDescription ? "" : `<b class="printed-question-number">${escapeHtml(number)}.</b>`;
       const content = q.kind === "manual" ? `<div class="printed-content">${q.html}</div>` : `<img src="${q.src}" alt="${escapeHtml(number)}. soru" />`;
       let html = `<article class="final-question ${q.expanded ? "expanded" : ""} ${q.asDescription ? "description" : ""}" data-question-id="${q.id}" style="--question-gap:${gapCss};--question-print-width:${printWidth}">${numberHtml}${content}</article>`;
       let result = await measureHtml(html, width);
       const heightScale = getQuestionHeightPercent(q) / 100;
-      if (heightScale !== 1) {
+      if (heightScale !== 1 || autoScale !== 1) {
         const image = result.element.querySelector(":scope > img");
         if (image) {
-          image.style.height = `${image.offsetHeight * heightScale}px`;
-          image.style.objectFit = "fill";
+          if (heightScale !== 1) {
+            image.style.height = `${image.offsetHeight * heightScale}px`;
+            image.style.objectFit = "fill";
+          }
         } else {
           const contentNode = result.element.querySelector(".printed-content");
-          const box = document.createElement("div");
-          box.className = "printed-height-box";
-          box.style.height = `${contentNode.offsetHeight * heightScale}px`;
-          contentNode.before(box);
-          box.appendChild(contentNode);
-          contentNode.style.transform = `scaleY(${heightScale})`;
-          contentNode.style.transformOrigin = "top left";
+          if (contentNode) {
+            const box = document.createElement("div");
+            box.className = "printed-height-box";
+            box.style.height = `${contentNode.offsetHeight * autoScale * heightScale}px`;
+            contentNode.before(box);
+            box.appendChild(contentNode);
+            if (autoScale !== 1) contentNode.style.width = `${(100 / autoScale).toFixed(2)}%`;
+            contentNode.style.transform = `scale(${autoScale}, ${autoScale * heightScale})`;
+            contentNode.style.transformOrigin = "top left";
+          }
         }
         html = result.element.outerHTML;
         result = await measureHtml(html, width);
       }
       // Fit only a source that is taller than a complete page.
       if (result.height > layout.nextPageHeight) {
-        const available = Math.max(40, layout.nextPageHeight - gap * layout.pxPerMm - 40);
+        const available = Math.max(40, layout.nextPageHeight - gap * autoScale * layout.pxPerMm - 40);
         const img = result.element.querySelector(":scope > img");
         if (img) img.style.cssText = `width:auto;max-width:var(--question-print-width,100%);height:auto;max-height:${available}px;margin-inline:auto;object-fit:contain`;
         else {
@@ -4689,6 +4858,7 @@ async function buildPrintableQuestionItems(layout, measureHtml) {
           if (contentNode.parentElement.classList.contains("printed-height-box")) {
             contentNode.parentElement.style.height = "auto";
             contentNode.style.transform = "none";
+            contentNode.style.width = "";
           }
           contentNode.innerHTML = `<img src="${canvas.toDataURL("image/png")}" style="width:auto;max-width:100%;max-height:${available}px;object-fit:contain" alt="" />`;
         }
@@ -4709,7 +4879,7 @@ async function buildPrintableQuestionItems(layout, measureHtml) {
         items.push({ html, fullWidth: true, estimatedHeight: (await measureHtml(html, layout.contentWidth)).height });
       }
     }
-    if (els.includeOptic.checked) {
+    if (els.includeOptic.checked && !useCustomOptic) {
       const perPage = 4 * clamp(Math.floor((layout.nextPageHeight - 88) / 23), 1, 30);
       for (let i = 0; i < real.length; i += perPage) {
         const columns = buildAnswerColumns(real.slice(i, i + perPage), (q) => `<div class="optic-row"><span>${escapeHtml(numbers.get(q.id))}</span>${["A", "B", "C", "D", "E"].map((a) => `<em>${a}</em>`).join("")}</div>`);
@@ -4717,6 +4887,16 @@ async function buildPrintableQuestionItems(layout, measureHtml) {
         items.push({ html, fullWidth: true, estimatedHeight: (await measureHtml(html, layout.contentWidth)).height });
       }
     }
+  }
+  if (useCustomOptic && !skipTrailingOptic) {
+    const co = state.settings.customOptic || defaultCustomOptic();
+    const customHtml = buildCustomOpticHtml();
+    items.push({
+      html: customHtml,
+      fullWidth: true,
+      forceNewPage: co.placement === "newPage",
+      estimatedHeight: (await measureHtml(customHtml, layout.contentWidth)).height,
+    });
   }
   return items;
 }
@@ -4730,7 +4910,8 @@ function createPrintPage(layout, index) {
   return { sections: [], columnHeights: Array(layout.columns).fill(0), maxHeight: index === 0 ? layout.firstPageHeight : layout.nextPageHeight };
 }
 
-function paginatePrintableItems(items, layout) {
+function paginatePrintableItems(items, layout, options = {}) {
+  const forceSmartColumns = Boolean(options.forceSmartColumns);
   const pages = [createPrintPage(layout, 0)];
   let flowColumn = 0;
   const addPage = () => { const page = createPrintPage(layout, pages.length); pages.push(page); flowColumn = 0; return page; };
@@ -4750,7 +4931,7 @@ function paginatePrintableItems(items, layout) {
       flowColumn = 0;
       continue;
     }
-    let col = els.smartLayout.checked ? indexOfShortestColumn(page.columnHeights) : flowColumn;
+    let col = (els.smartLayout.checked || forceSmartColumns) ? indexOfShortestColumn(page.columnHeights) : flowColumn;
     if (item.sectionStart && page.columnHeights[col] > 0) col++;
     if (col >= layout.columns) { page = addPage(); col = 0; }
     if (page.columnHeights[col] + needed > page.maxHeight) {
@@ -4775,8 +4956,23 @@ function getPrintableQuestions(questions = state.questions) {
   return questions.filter((q) => !q.asDescription && q.loaded !== false);
 }
 
-function renderPrintablePageSections(sections, columns) {
-  return sections.map((s) => s.type === "full" ? s.html : `<section class="final-questions columns-${columns}">${s.columns.map((c) => `<div class="final-column">${c.join("")}</div>`).join("")}</section>`).join("");
+function renderPrintablePageSections(sections, columns, options = {}) {
+  const canSpread = Boolean(options.balancedSpread) && sections.length === 1 && sections[0].type === "columns" && Number(options.maxHeight) > 0;
+  return sections.map((s) => {
+    if (s.type === "full") return s.html;
+    return `<section class="final-questions columns-${columns}">${s.columns.map((c, colIdx) => {
+      let colStyle = "";
+      if (canSpread && c.length >= 2) {
+        const used = Number(options.columnHeights?.[colIdx] || 0);
+        const free = options.maxHeight - used - 10;
+        if (free > 6 && used / options.maxHeight >= 0.35) {
+          const extraGap = Math.min(22, Math.floor(free / (c.length - 1)));
+          if (extraGap > 0) colStyle = ` style="gap:${extraGap}px"`;
+        }
+      }
+      return `<div class="final-column"${colStyle}>${c.join("")}</div>`;
+    }).join("")}</section>`;
+  }).join("");
 }
 
 function indexOfShortestColumn(values) {
@@ -5109,12 +5305,16 @@ function applyDraft(draft) {
     margins: { ...state.settings.margins, ...settings.margins },
     watermark: { ...state.settings.watermark, ...settings.watermark },
     printOptions: { ...state.settings.printOptions, ...settings.printOptions },
+    customOptic: { ...defaultCustomOptic(), ...(settings.customOptic || {}) },
   };
   state.questions.forEach((question) => { question.loaded = true; });
   normalizeWorkspaceState();
+  if (els.autoFitMode) els.autoFitMode.value = "standard";
   fillFields(draft.fields || {});
+  if (els.docAutoFitSelect && els.autoFitMode) els.docAutoFitSelect.value = els.autoFitMode.value;
   els.questionGapToggle.checked = state.settings.globalGap > 0 || els.questionGapToggle.checked;
   els.watermarkToggle.checked = Boolean(state.settings.watermark?.enabled);
+  updateCustomOpticUi();
   applyExamMode();
   updateMarginLabels();
   setAccentColor(state.settings.accentColor || "#0f2f57");
@@ -5127,6 +5327,7 @@ function collectFields() {
     testTitle: els.testTitle.value,
     schoolName: els.schoolName.value,
     pageLayout: getPageLayout(),
+    autoFitMode: els.autoFitMode?.value || "standard",
     writtenType: els.writtenType.value,
     customExamTitle: els.customExamTitle.value,
     teacherName: els.teacherName.value,
@@ -5334,6 +5535,342 @@ function showToast(message) {
 
 function refreshIcons() {
   if (window.lucide) window.lucide.createIcons();
+}
+
+function isNewFeaturePromoActive(nowMs = Date.now()) {
+  return nowMs <= NEW_FEATURE_EXPIRES_AT;
+}
+
+function applyNewFeaturePromoState(nowMs = Date.now()) {
+  document.body.classList.toggle("promo-expired", !isNewFeaturePromoActive(nowMs));
+}
+
+function selectWhatsNewTab(tab) {
+  const valid = ["autodetect", "autofit", "customoptic"].includes(tab) ? tab : "autodetect";
+  $$("[data-whats-new-select]").forEach((btn) => {
+    const active = btn.dataset.whatsNewSelect === valid;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  $$("[data-whats-new-pane]").forEach((pane) => {
+    const active = pane.dataset.whatsNewPane === valid;
+    pane.hidden = !active;
+    pane.classList.toggle("active", active);
+    if (active) {
+      const stage = pane.querySelector(".whats-new-stage");
+      if (stage) {
+        const clone = stage.cloneNode(true);
+        stage.replaceWith(clone);
+      }
+    }
+  });
+}
+
+function openWhatsNewModal(tab = "autodetect") {
+  if (!els.whatsNewModal) return;
+  selectWhatsNewTab(tab);
+  openModal(els.whatsNewModal);
+}
+
+function maybeShowWhatsNew({ force = false } = {}) {
+  if (!els.whatsNewModal) return;
+  if (!force) {
+    if (!isNewFeaturePromoActive()) return;
+    if (navigator.webdriver) return;
+    if (window.self !== window.top) return;
+    try {
+      if (localStorage.getItem(WHATS_NEW_DISMISSED_KEY) === "1") return;
+      if (sessionStorage.getItem(WHATS_NEW_SESSION_KEY) === "1") return;
+    } catch {}
+  }
+  openWhatsNewModal("autodetect");
+}
+
+function updateCustomOpticUi() {
+  if (!els.opticCustomPanel) return;
+  const co = state.settings.customOptic || defaultCustomOptic();
+  state.settings.customOptic = { ...defaultCustomOptic(), ...co };
+  const enabled = els.includeOptic.checked;
+  els.opticCustomPanel.classList.toggle("hidden", !enabled);
+  const isCustom = state.settings.customOptic.mode === "custom";
+  $$("[data-optic-mode]").forEach((btn) => {
+    const active = btn.dataset.opticMode === state.settings.customOptic.mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+  els.opticCustomControls?.classList.toggle("hidden", !isCustom);
+  const hasSrc = Boolean(state.settings.customOptic.src);
+  els.opticPreviewCard?.classList.toggle("hidden", !hasSrc);
+  if (els.opticPreviewImg) {
+    if (hasSrc) els.opticPreviewImg.src = state.settings.customOptic.src;
+    else els.opticPreviewImg.removeAttribute("src");
+  }
+  if (els.opticPreviewName) els.opticPreviewName.textContent = state.settings.customOptic.name || "optik-form.png";
+  if (els.opticUploadLabel) els.opticUploadLabel.textContent = hasSrc ? "Optik formu değiştir" : "Optik form seç (PNG, JPG, PDF)";
+  if (els.opticPlacement) els.opticPlacement.value = state.settings.customOptic.placement || "inline";
+  const widthPercent = clamp(Number(state.settings.customOptic.widthPercent) || 100, 35, 100);
+  if (els.opticWidthRange) els.opticWidthRange.value = String(widthPercent);
+  if (els.opticWidthLabel) els.opticWidthLabel.textContent = `%${widthPercent}`;
+}
+
+async function loadCustomOpticFile(file) {
+  try {
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    let src = "";
+    if (isPdf) {
+      if (!window.pdfjsLib) throw new Error("PDF görüntüleyici yüklenemedi");
+      const doc = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      try {
+        const page = await doc.getPage(1);
+        const viewport = page.getViewport({ scale: 2 });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+        src = canvas.toDataURL("image/png");
+      } finally {
+        await doc.destroy();
+      }
+    } else {
+      src = await fileToDataUrl(file);
+      await loadImageFromSrc(src);
+    }
+    state.settings.customOptic = {
+      ...defaultCustomOptic(),
+      ...state.settings.customOptic,
+      mode: "custom",
+      src,
+      name: file.name || "optik-form.png",
+    };
+    els.includeOptic.checked = true;
+    updateCustomOpticUi();
+    showToast("Özel optik form yüklendi");
+  } catch (error) {
+    console.error(error);
+    showToast("Optik form dosyası açılamadı");
+  }
+}
+
+function autoDetectPageQuestions() {
+  const pdf = getCurrentPdf();
+  const canvas = els.pdfCanvas;
+  if (!pdf || !canvas || !canvas.width || !canvas.height) {
+    showToast("Önce bir PDF veya soru görseli açın");
+    return 0;
+  }
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext("2d");
+  const { data } = ctx.getImageData(0, 0, w, h);
+
+  const isInk = (x, y) => {
+    const i = (y * w + x) * 4;
+    if (data[i + 3] < 20) return false;
+    return data[i] < 235 || data[i + 1] < 235 || data[i + 2] < 235;
+  };
+
+  // Detect optional full-width horizontal header/footer rules.
+  let scanTop = 0;
+  let scanBottom = h - 1;
+  const headerLimit = Math.floor(h * 0.12);
+  const footerStart = Math.floor(h * 0.92);
+  for (let y = 0; y < headerLimit; y += 1) {
+    let rowInk = 0;
+    for (let x = 0; x < w; x += 2) if (isInk(x, y)) rowInk += 2;
+    if (rowInk / w > 0.80) scanTop = Math.min(headerLimit, y + 6);
+  }
+  for (let y = h - 1; y >= footerStart; y -= 1) {
+    let rowInk = 0;
+    for (let x = 0; x < w; x += 2) if (isInk(x, y)) rowInk += 2;
+    if (rowInk / w > 0.80) scanBottom = Math.max(footerStart, y - 6);
+  }
+  if (scanBottom - scanTop < h * 0.2) { scanTop = 0; scanBottom = h - 1; }
+  const scanH = scanBottom - scanTop + 1;
+
+  // Vertical ink projection to detect 1-column vs 2-column layout.
+  const colInk = new Float32Array(w);
+  for (let x = 0; x < w; x += 1) {
+    let count = 0;
+    for (let y = scanTop; y <= scanBottom; y += 2) if (isInk(x, y)) count += 1;
+    colInk[x] = count / Math.max(1, Math.ceil(scanH / 2));
+  }
+
+  let totalLeft = 0;
+  let totalRight = 0;
+  const midStart = Math.floor(w * 0.38);
+  const midEnd = Math.floor(w * 0.62);
+  for (let x = 0; x < midStart; x += 1) totalLeft += colInk[x];
+  for (let x = midEnd; x < w; x += 1) totalRight += colInk[x];
+  const hasBothSides = totalLeft / Math.max(1, midStart) > 0.004 && totalRight / Math.max(1, w - midEnd) > 0.004;
+
+  let splitRange = null;
+  if (hasBothSides) {
+    const minFlank = Math.max(6, Math.floor(w * 0.008));
+    const maxDividerW = Math.max(12, Math.round(w * 0.02));
+    const whiteRuns = [];
+    let runStart = -1;
+    for (let x = midStart; x <= midEnd; x += 1) {
+      if (colInk[x] < 0.018) {
+        if (runStart < 0) runStart = x;
+      } else if (runStart >= 0) {
+        if (x - runStart >= minFlank) whiteRuns.push({ start: runStart, end: x - 1, len: x - runStart });
+        runStart = -1;
+      }
+    }
+    if (runStart >= 0 && midEnd - runStart + 1 >= minFlank) {
+      whiteRuns.push({ start: runStart, end: midEnd, len: midEnd - runStart + 1 });
+    }
+
+    // Case 1: two white gutters separated by a central vertical divider (solid, zoomed, dashed, or dotted).
+    let bestPair = null;
+    for (let i = 0; i + 1 < whiteRuns.length; i += 1) {
+      const leftG = whiteRuns[i];
+      const rightG = whiteRuns[i + 1];
+      const stripW = rightG.start - leftG.end - 1;
+      const stripCenter = (leftG.end + rightG.start) / 2;
+      if (stripW >= 1 && stripW <= maxDividerW && stripCenter >= w * 0.42 && stripCenter <= w * 0.58) {
+        const dist = Math.abs(stripCenter - w / 2);
+        if (!bestPair || dist < bestPair.dist) bestPair = { leftEnd: leftG.end, rightStart: rightG.start, dist };
+      }
+    }
+    if (bestPair) {
+      splitRange = [
+        [0, Math.max(0, bestPair.leftEnd - 1)],
+        [Math.min(w - 1, bestPair.rightStart + 1), w - 1],
+      ];
+    } else {
+      // Case 2: single wide white central gutter with no divider line.
+      const bestGutter = whiteRuns.reduce((best, r) => (!best || r.len > best.len ? r : best), null);
+      if (bestGutter && bestGutter.len >= Math.max(10, Math.floor(w * 0.02))) {
+        const mid = Math.floor((bestGutter.start + bestGutter.end) / 2);
+        splitRange = [
+          [0, Math.max(0, mid - 2)],
+          [Math.min(w - 1, mid + 2), w - 1],
+        ];
+      }
+    }
+  }
+
+  const columns = splitRange || [[0, w - 1]];
+  const minGap = clamp(Math.round(h * 0.022), 12, 80);
+  const minBlockH = Math.max(20, Math.round(h * 0.028));
+  const orphanMaxH = Math.round(h * 0.022);
+  const orphanMergeGap = Math.round(h * 0.045);
+  const detectedBoxes = [];
+
+  for (const [colLeft, colRight] of columns) {
+    const colW = colRight - colLeft + 1;
+    if (colW < 40) continue;
+    const rawBands = [];
+    let inBand = false;
+    let bandStart = 0;
+    let emptyRun = 0;
+    let lastInkY = 0;
+    for (let y = scanTop; y <= scanBottom; y += 1) {
+      let rowHasInk = false;
+      for (let x = colLeft; x <= colRight; x += 2) {
+        if (isInk(x, y)) { rowHasInk = true; break; }
+      }
+      if (rowHasInk) {
+        if (!inBand) { inBand = true; bandStart = y; }
+        lastInkY = y;
+        emptyRun = 0;
+      } else if (inBand) {
+        emptyRun += 1;
+        if (emptyRun >= minGap) {
+          rawBands.push([bandStart, lastInkY]);
+          inBand = false;
+          emptyRun = 0;
+        }
+      }
+    }
+    if (inBand) rawBands.push([bandStart, lastInkY]);
+
+    // Merge tiny orphan header lines into the block immediately beneath them.
+    const merged = [];
+    for (let i = 0; i < rawBands.length; i += 1) {
+      const [top, bottom] = rawBands[i];
+      const bandH = bottom - top + 1;
+      if (bandH < orphanMaxH && i + 1 < rawBands.length && rawBands[i + 1][0] - bottom <= orphanMergeGap) {
+        rawBands[i + 1] = [top, rawBands[i + 1][1]];
+      } else if (bandH >= minBlockH) {
+        merged.push([top, bottom]);
+      }
+    }
+
+    // Tighten horizontal bounds around real ink.
+    for (const [top, bottom] of merged) {
+      let minX = colRight;
+      let maxX = colLeft;
+      let inkCount = 0;
+      for (let y = top; y <= bottom; y += 1) {
+        for (let x = colLeft; x <= colRight; x += 1) {
+          if (isInk(x, y)) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            inkCount += 1;
+          }
+        }
+      }
+      if (maxX <= minX || inkCount < 40) continue;
+      const pad = 6;
+      const bx = Math.max(0, minX - pad);
+      const by = Math.max(0, top - pad);
+      const br = Math.min(w, maxX + pad);
+      const bb = Math.min(h, bottom + pad);
+      detectedBoxes.push({ x: bx, y: by, width: br - bx, height: bb - by });
+    }
+  }
+
+  // Deduplicate against already cropped questions on the same page.
+  const existingOnPage = state.questions.filter((q) => q.pdfId === pdf.id && q.page === pdf.page);
+  let added = 0;
+  for (const box of detectedBoxes) {
+    const relBox = canvasToRelativeBox(box);
+    const isDuplicate = existingOnPage.some((q) => {
+      const eb = q.box;
+      if (!eb) return false;
+      const ix = Math.max(0, Math.min(relBox.x + relBox.width, eb.x + eb.width) - Math.max(relBox.x, eb.x));
+      const iy = Math.max(0, Math.min(relBox.y + relBox.height, eb.y + eb.height) - Math.max(relBox.y, eb.y));
+      const inter = ix * iy;
+      const minArea = Math.min(relBox.width * relBox.height, eb.width * eb.height);
+      return minArea > 0 && inter / minArea > 0.5;
+    });
+    if (isDuplicate) continue;
+    const crop = cropCanvas(canvas, box);
+    const trimmed = state.cropTrim ? trimCanvas(crop) : crop;
+    const question = {
+      id: makeId(),
+      kind: "image",
+      src: trimmed.toDataURL("image/png"),
+      source: pdf.name,
+      answer: "",
+      loaded: false,
+      expanded: false,
+      asDescription: false,
+      bottomGap: 0,
+      customGap: false,
+      pdfId: pdf.id,
+      page: pdf.page,
+      box: relBox,
+      cropEdits: [],
+      imageEdits: [],
+      createdAt: new Date().toISOString(),
+    };
+    state.questions.push(question);
+    existingOnPage.push(question);
+    added += 1;
+  }
+
+  if (added > 0) {
+    renderPdfOverlays();
+    renderQuestionGrid();
+    updateBadges();
+    showToast(`${added} soru otomatik seçildi`);
+  } else {
+    showToast(detectedBoxes.length ? "Bu sayfadaki sorular zaten seçili" : "Yeni soru bloğu bulunamadı");
+  }
+  return added;
 }
 
 init();
