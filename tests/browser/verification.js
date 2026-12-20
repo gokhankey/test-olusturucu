@@ -438,6 +438,15 @@ document.querySelector("#run").onclick = async () => {
     check(Math.abs(normalImage.offsetWidth/normalQuestion.clientWidth-.82)<.03 && expandedImage.offsetWidth/expandedQuestion.clientWidth>.97,"Normal crops print compact while expanded crops stay full width");
     check(d.querySelectorAll(".paper-watermark").length===pages.length,"Watermark present on every page");
     check([...d.querySelectorAll(".paper-content")].every(content=>content.getBoundingClientRect().bottom<content.closest(".paper-page").querySelector("footer").getBoundingClientRect().top),"No content overlaps page footer");
+    const floatingDock=d.querySelector("#floatingDock");
+    const preparePaperBtn=d.querySelector("#preparePaperBtn");
+    if (floatingDock && preparePaperBtn && !floatingDock.classList.contains("hidden")) {
+      const dockRect=floatingDock.getBoundingClientRect();
+      const btnRect=preparePaperBtn.getBoundingClientRect();
+      const dockClearsBtn=dockRect.right<=btnRect.left || dockRect.left>=btnRect.right || dockRect.bottom<=btnRect.top || dockRect.top>=btnRect.bottom;
+      check(dockClearsBtn,"Floating dock does not overlap preview/PDF button");
+    }
+    const memberEdition=w.location.pathname.startsWith("/app/");
     d.querySelector("#schoolName").value="Aren Academy";
     for (const layout of ["classic","academic","ribbon","form","minimal"]) {
       d.querySelector("#pageLayout").value=layout;
@@ -446,7 +455,11 @@ document.querySelector("#run").onclick = async () => {
       check(d.querySelector(".final-paper").classList.contains(`layout-${layout}`) && layoutPages.length>1,`${layout} page layout renders across pages`);
       check(layoutPages.every(page=>page.querySelector(".paper-school")?.textContent==="Aren Academy"),`${layout} repeats institution on each page`);
       check(!layoutPages[0].querySelector(".final-meta")?.textContent.includes("Aren Academy"),`${layout} keeps institution separate from description`);
-      check(layout==="classic" ? !d.querySelector(".paper-logo") : layoutPages.every(page=>page.querySelector(".paper-logo")?.getAttribute("src")?.startsWith("data:image/png;base64,") && page.querySelector(".paper-logo").alt==="Aren Academy"),`${layout} uses its intended branding`);
+      if (memberEdition) {
+        check(layout==="classic" ? !d.querySelector(".paper-logo") : layoutPages.every(page=>page.querySelector(".paper-logo")?.getAttribute("src")?.startsWith("data:image/png;base64,") && page.querySelector(".paper-logo").alt==="Aren Academy"),`${layout} uses its intended branding`);
+      } else {
+        check(!d.querySelector(".paper-logo") && !d.querySelector(".paper-brand-rule") && !d.querySelector(".paper-divider-label"),`${layout} omits Aren Academy branding on public edition`);
+      }
       check(layoutPages.every(page=>page.querySelectorAll(".paper-divider").length===(layout==="minimal"?0:1)),`${layout} uses its intended column dividers`);
       if (layout!=="minimal") check(layoutPages.every(page=>{
         const content=page.querySelector(".paper-content");
@@ -454,12 +467,12 @@ document.querySelector("#run").onclick = async () => {
         const center=content.getBoundingClientRect().left+content.getBoundingClientRect().width/2;
         return Math.abs(divider.getBoundingClientRect().left-center)<2 && divider.offsetHeight>=content.clientHeight-1;
       }),`${layout} center divider stays in the column gutter`);
-      if (layout!=="classic") check(layoutPages.every(page=>{
+      if (memberEdition && layout!=="classic") check(layoutPages.every(page=>{
         const logo=page.querySelector(".paper-logo").getBoundingClientRect();
         const header=page.querySelector(".paper-header").getBoundingClientRect();
         return page.querySelector(".paper-brand-rule") && Math.abs(logo.right-header.right)<2 && logo.top<header.top+40;
       }),`${layout} places the logo at the right end of a rule`);
-      if (["academic","ribbon"].includes(layout)) check(layoutPages.every(page=>{
+      if (memberEdition && ["academic","ribbon"].includes(layout)) check(layoutPages.every(page=>{
         const label=page.querySelector(".paper-divider-label");
         if (!label || label.hidden || label.textContent!=="AREN ACADEMY") return false;
         const rect=label.getBoundingClientRect();
@@ -468,7 +481,7 @@ document.querySelector("#run").onclick = async () => {
           return rect.bottom<=question.top || rect.top>=question.bottom;
         });
       }),`${layout} keeps vertical branding clear of full-width questions`);
-      if (["academic","ribbon"].includes(layout)) check(await pdfDividerLabelIsVertical(w,layoutPages[0]),`${layout} PDF keeps AREN ACADEMY vertical`);
+      if (memberEdition && ["academic","ribbon"].includes(layout)) check(await pdfDividerLabelIsVertical(w,layoutPages[0]),`${layout} PDF keeps AREN ACADEMY vertical`);
       if (layout==="ribbon") check(w.getComputedStyle(layoutPages[0].querySelector(".paper-header")).backgroundColor==="rgb(255, 255, 255)","Ribbon header no longer uses a full ink-heavy fill");
       check(w.collectFields().pageLayout===layout,`${layout} choice is included in saved fields`);
       check([...d.querySelectorAll(".paper-content")].every(content=>content.getBoundingClientRect().bottom<content.closest(".paper-page").querySelector("footer").getBoundingClientRect().top),`${layout} content clears footer`);

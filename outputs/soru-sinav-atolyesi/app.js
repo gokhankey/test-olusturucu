@@ -320,8 +320,19 @@ const els = {
 const pdfCtx = els.pdfCanvas.getContext("2d");
 const drawCtx = els.drawingCanvas.getContext("2d");
 
+function isMemberEdition() {
+  return window.location.pathname.startsWith("/app/");
+}
+
 async function init() {
-  if (els.logoutLink) els.logoutLink.hidden = !window.location.pathname.startsWith("/app/");
+  const memberEdition = isMemberEdition();
+  document.body.classList.toggle("member-edition", memberEdition);
+  if (els.logoutLink) els.logoutLink.hidden = !memberEdition;
+  if (memberEdition) {
+    document.querySelectorAll(".layout-preview-sheet .preview-school").forEach((el) => {
+      el.textContent = "AREN ACADEMY";
+    });
+  }
   if (window.pdfjsLib) {
     window.pdfjsLib.GlobalWorkerOptions.workerSrc =
       "./vendor/pdf.worker.min.js";
@@ -4539,7 +4550,7 @@ function buildPaperHeaderHtml(layout, firstPage, logoSource) {
   const title = escapeHtml(getDocumentTitle());
   const school = els.schoolName.value.trim();
   const schoolHtml = school ? `<span class="paper-school">${escapeHtml(school)}</span>` : "";
-  const brand = layout === "classic" ? "" : `<div class="paper-brand-rule"><span aria-hidden="true"></span><img class="paper-logo" src="${logoSource}" alt="Aren Academy" /></div>`;
+  const brand = !logoSource || layout === "classic" ? "" : `<div class="paper-brand-rule"><span aria-hidden="true"></span><img class="paper-logo" src="${logoSource}" alt="Aren Academy" /></div>`;
   const identity = layout === "form" && firstPage ? `<div class="paper-identity"><span>Adı Soyadı: __________________________</span><span>Sınıfı: ______</span><span>Numarası: ______</span></div>` : "";
   return `<header class="paper-header${school ? " has-school" : ""}">${brand}<h1 class="final-title"><span>${title}</span></h1>${schoolHtml}${identity}</header>`;
 }
@@ -4547,7 +4558,7 @@ function buildPaperHeaderHtml(layout, firstPage, logoSource) {
 function buildPaperDividersHtml(layout, columns) {
   if (layout === "minimal" || columns < 2) return "";
   return Array.from({ length: columns - 1 }, (_, index) => {
-    const brand = index === Math.floor((columns - 1) / 2) && ["academic", "ribbon"].includes(layout);
+    const brand = isMemberEdition() && index === Math.floor((columns - 1) / 2) && ["academic", "ribbon"].includes(layout);
     const gutterCenter = (index + 1) * 100 / columns;
     const gutterOffset = ((index + 1) / columns - 0.5) * 18;
     return `<div class="paper-divider${brand ? " branded" : ""}" style="left:calc(${gutterCenter}% + ${gutterOffset}px)" aria-hidden="true">${brand ? '<span class="paper-divider-label">AREN ACADEMY</span>' : ""}</div>`;
@@ -4596,7 +4607,7 @@ function buildWatermarkHtml(layout) {
 async function buildFinalPaperHtml() {
   const layout = getPaperLayoutMetrics();
   const pageLayout = getPageLayout();
-  const logoSource = pageLayout === "classic" ? "" : await getPaperLogoSource();
+  const logoSource = !isMemberEdition() || pageLayout === "classic" ? "" : await getPaperLogoSource();
   const firstHeader = buildPaperHeaderHtml(pageLayout, true, logoSource);
   const nextHeader = buildPaperHeaderHtml(pageLayout, false, logoSource);
   const meta = buildDocumentMeta();
