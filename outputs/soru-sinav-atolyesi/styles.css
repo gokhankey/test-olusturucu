@@ -3515,7 +3515,7 @@ body {
 }
 
 .app-shell {
-  grid-template-rows: 70px 1fr;
+  grid-template-rows: 70px minmax(0, 1fr) auto;
   background: var(--stage);
 }
 
@@ -4092,7 +4092,7 @@ body {
   .app-shell {
     min-height: 100vh;
     height: auto;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto 1fr auto;
   }
 
   .topbar {
@@ -5224,4 +5224,24 @@ body {
   .final-paper { zoom: 1 !important; }
   .paper-page { width: var(--paper-width); height: var(--paper-height); min-height: 0; overflow: hidden; break-after: page; }
   .paper-page:last-child { break-after: auto; }
+}
+
+.app-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.app-footer-sep {
+  color: var(--line-strong);
 }
