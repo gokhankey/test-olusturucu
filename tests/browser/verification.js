@@ -821,6 +821,46 @@ document.querySelector("#run").onclick = async () => {
       frame.style.height=prevFrameH;
     }
 
+    // Framed question cards, touch-scroll safety, and shrink-move drag UX
+    w.applyDraft({questions:Array.from({length:3},(_,i)=>({id:"ux-"+i,kind:"image",src:source,loaded:true,answer:["A","B","C"][i]})),sections:[{id:"ux-sec",start:0,title:""}],settings:{globalGap:0,watermark:{enabled:false}},fields:{}});
+    const prevFW2=frame.style.width;
+    const prevFH2=frame.style.height;
+    try {
+      frame.style.width="390px";
+      frame.style.height="844px";
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const card0=d.querySelector('.question-card[data-id="ux-0"]');
+      const card1=d.querySelector('.question-card[data-id="ux-1"]');
+      const card0Rect=card0.getBoundingClientRect();
+      const toolsRect=card0.querySelector(".card-tools").getBoundingClientRect();
+      const topToolsRect=card0.querySelector(".card-top-tools").getBoundingClientRect();
+      const cardBorder=parseFloat(w.getComputedStyle(card0).borderTopWidth||"0");
+      check(cardBorder>=1.5 && toolsRect.left>=card0Rect.left-1 && toolsRect.right<=card0Rect.right+1 && toolsRect.top>=card0Rect.top-1 && toolsRect.bottom<=card0Rect.bottom+1 && topToolsRect.left>=card0Rect.left-1 && topToolsRect.right<=card0Rect.right+1 && topToolsRect.top>=card0Rect.top-1 && topToolsRect.bottom<=card0Rect.bottom+1,"Framed question card encloses both toolbars inside its border");
+      const thumb0=card0.querySelector(".question-thumb");
+      check(w.getComputedStyle(thumb0).touchAction==="pan-y","Question thumbnail allows vertical touch scrolling");
+      const tRect=thumb0.getBoundingClientRect();
+      thumb0.dispatchEvent(new w.PointerEvent("pointerdown",{bubbles:true,button:0,isPrimary:true,pointerType:"touch",pointerId:71,clientX:tRect.left+20,clientY:tRect.top+20}));
+      w.dispatchEvent(new w.PointerEvent("pointermove",{bubbles:true,pointerType:"touch",pointerId:71,clientX:tRect.left+20,clientY:tRect.top+80}));
+      check(!card0.classList.contains("is-dragging"),"Swiping on thumbnail with touch does not accidentally drag question");
+      w.dispatchEvent(new w.PointerEvent("pointerup",{bubbles:true,pointerType:"touch",pointerId:71,clientX:tRect.left+20,clientY:tRect.top+80}));
+      const idleWidth=card0.getBoundingClientRect().width;
+      const handle0=card0.querySelector("[data-drag-handle]");
+      const hRect=handle0.getBoundingClientRect();
+      const c1Rect=card1.getBoundingClientRect();
+      handle0.dispatchEvent(new w.PointerEvent("pointerdown",{bubbles:true,button:0,isPrimary:true,pointerType:"touch",pointerId:72,clientX:hRect.left+12,clientY:hRect.top+12}));
+      w.dispatchEvent(new w.PointerEvent("pointermove",{bubbles:true,pointerType:"touch",pointerId:72,clientX:c1Rect.left+60,clientY:c1Rect.bottom-10}));
+      await new Promise(resolve=>setTimeout(resolve,260));
+      const dragWidth=card0.getBoundingClientRect().width;
+      const dragBadge=card0.querySelector(".card-drag-badge");
+      const ghost=d.querySelector("#questionDragGhost");
+      check(card0.classList.contains("is-dragging") && dragWidth<idleWidth*0.92 && w.getComputedStyle(dragBadge).display!=="none" && Boolean(ghost),`Dragging handle shrinks card, shows move badge, and displays floating ghost (${Math.round(idleWidth)}->${Math.round(dragWidth)})`);
+      w.dispatchEvent(new w.PointerEvent("pointerup",{bubbles:true,pointerType:"touch",pointerId:72,clientX:c1Rect.left+60,clientY:c1Rect.bottom-10}));
+      check(!d.querySelector("#questionDragGhost") && s.questions[1].id==="ux-0","Releasing drag removes ghost and reorders question");
+    } finally {
+      frame.style.width=prevFW2;
+      frame.style.height=prevFH2;
+    }
+
     result.textContent=output.join("\n")+"\nALL CHECKS PASSED";
   } catch(error) {result.textContent=output.join("\n")+"\nERROR: "+error.stack;}
 };

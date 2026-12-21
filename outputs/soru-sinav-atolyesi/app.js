@@ -2519,6 +2519,17 @@ function renderQuestionCard(question, index, numberMap = getQuestionNumberMap())
   return `
     <article class="question-card ${question.expanded ? "wide-print" : ""} ${question.asDescription ? "is-description" : ""}" data-id="${question.id}" data-index="${index}" aria-label="${escapeHtml(number ? `${number}. soru` : "Açıklama")}" style="--question-gap:${getQuestionGap(question)}mm">
       <input class="question-select" data-select-question type="checkbox" aria-label="${escapeHtml(number ? `${number}. soruyu seç` : "Açıklamayı seç")}" ${state.selectedQuestionIds.has(question.id) ? "checked" : ""} />
+      <div class="card-header-bar">
+        <span class="card-drag-handle" data-drag-handle title="Basılı tutup taşı" aria-label="Soruyu taşı"><i data-lucide="move"></i></span>
+        ${cardTitle}
+        ${getQuestionHeightPercent(question) !== 100 ? `<span class="question-height-badge"><i data-lucide="move-vertical"></i>%${getQuestionHeightPercent(question)}</span>` : ""}
+        <div class="card-top-tools">
+          <button type="button" data-card-action="move-previous" title="Önceki sıraya taşı" aria-label="Önceki sıraya taşı" ${canMovePrevious ? "" : "disabled"}><i data-lucide="arrow-left"></i></button>
+          <button type="button" data-card-action="move-next" title="Sonraki sıraya taşı" aria-label="Sonraki sıraya taşı" ${canMoveNext ? "" : "disabled"}><i data-lucide="arrow-right"></i></button>
+          <button type="button" data-card-action="preview" title="Önizle"><i data-lucide="search"></i></button>
+          <button type="button" data-card-action="delete" title="Sil"><i data-lucide="x"></i></button>
+        </div>
+      </div>
       <div class="card-tools">
         <button type="button" data-card-action="split" title="Testi bu sorudan itibaren ayır"><i data-lucide="separator-horizontal"></i></button>
         <button type="button" class="${question.expanded ? "active" : ""}" data-card-action="expand" title="${question.expanded ? "Kağıtta geniş basılacak" : "Soruyu Genişlet"}"><i data-lucide="move-horizontal"></i></button>
@@ -2528,15 +2539,10 @@ function renderQuestionCard(question, index, numberMap = getQuestionNumberMap())
         ${question.kind === "image" ? `<button type="button" data-card-action="edit-image" title="Görseli düzenle" aria-label="Görseli düzenle"><i data-lucide="pencil"></i></button>` : ""}
         ${question.kind === "manual" ? `<button type="button" data-card-action="edit-manual" title="Soruyu düzenle" aria-label="Soruyu düzenle"><i data-lucide="pencil"></i></button>` : ""}
       </div>
-      <div class="card-top-tools">
-        <button type="button" data-card-action="move-previous" title="Önceki sıraya taşı" aria-label="Önceki sıraya taşı" ${canMovePrevious ? "" : "disabled"}><i data-lucide="arrow-left"></i></button>
-        <button type="button" data-card-action="move-next" title="Sonraki sıraya taşı" aria-label="Sonraki sıraya taşı" ${canMoveNext ? "" : "disabled"}><i data-lucide="arrow-right"></i></button>
-        <button type="button" data-card-action="preview" title="Önizle"><i data-lucide="search"></i></button>
-        <button type="button" data-card-action="delete" title="Sil"><i data-lucide="x"></i></button>
+      <div class="card-thumb-wrap">
+        ${content}
+        <div class="card-drag-badge" aria-hidden="true"><i data-lucide="move"></i><span>Taşınıyor</span></div>
       </div>
-      ${cardTitle}
-      ${getQuestionHeightPercent(question) !== 100 ? `<span class="question-height-badge"><i data-lucide="move-vertical"></i>%${getQuestionHeightPercent(question)}</span>` : ""}
-      ${content}
       ${question.asDescription ? "" : `<div class="answer-row">
         ${["A", "B", "C", "D", "E"].map((answer) => `<button type="button" class="${question.answer === answer ? "active" : ""}" data-answer="${answer}">${answer}</button>`).join("")}
       </div>`}
@@ -2723,11 +2729,35 @@ function reorderQuestions(sourceIds, targetId, placeAfter = false) {
 
 let questionMove = null;
 
+function updateQuestionDragGhost(move, clientX, clientY) {
+  let ghost = document.getElementById("questionDragGhost");
+  if (!ghost) {
+    ghost = document.createElement("div");
+    ghost.id = "questionDragGhost";
+    ghost.className = "question-drag-ghost";
+    const num = getQuestionNumber(move.card.dataset.id);
+    const label = move.ids.length > 1
+      ? `${move.ids.length} soru taşınıyor`
+      : `${num ? `${num}. Soru` : "Açıklama"} taşınıyor`;
+    const thumbImg = move.card.querySelector(".question-thumb");
+    const previewHtml = thumbImg
+      ? `<img src="${thumbImg.src}" alt="" />`
+      : `<div class="ghost-text-preview">${escapeHtml((move.card.querySelector(".manual-question-thumb")?.textContent || "").trim().slice(0, 60) || "Soru")}</div>`;
+    ghost.innerHTML = `<span class="ghost-move-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>${escapeHtml(label)}</span>${previewHtml}`;
+    document.body.appendChild(ghost);
+  }
+  ghost.style.left = `${clientX}px`;
+  ghost.style.top = `${clientY}px`;
+}
+
 function startQuestionMove(event) {
   const card = event.target.closest(".question-card");
   if (!card || event.button !== 0 || !event.isPrimary || event.target.closest("button,input,select,textarea,a,label")) return;
+  const fromHandle = Boolean(event.target.closest("[data-drag-handle]"));
+  if (event.pointerType === "touch" && !fromHandle) return;
+  if (fromHandle) event.preventDefault();
   const ids = state.selectedQuestionIds.has(card.dataset.id) ? selectedQuestions().map((q) => q.id) : [card.dataset.id];
-  questionMove = { pointerId: event.pointerId, card, ids, x: event.clientX, y: event.clientY, shiftKey: event.shiftKey, active: false, target: null };
+  questionMove = { pointerId: event.pointerId, card, ids, x: event.clientX, y: event.clientY, shiftKey: event.shiftKey, pointerType: event.pointerType || "mouse", fromHandle, active: false, target: null };
   try { els.questionGrid.setPointerCapture?.(event.pointerId); } catch {}
 }
 
@@ -2739,10 +2769,16 @@ function moveQuestionPointer(event) {
   state.draggedQuestionId = move.card.dataset.id;
   els.questionGrid.querySelectorAll(".question-card").forEach((card) => card.classList.toggle("is-dragging", move.ids.includes(card.dataset.id)));
   event.preventDefault();
+  updateQuestionDragGhost(move, event.clientX, event.clientY);
   const area = $(".work-area");
   const viewport = area.getBoundingClientRect();
-  if (event.clientY < viewport.top + 50) area.scrollTop -= 18;
-  if (event.clientY > viewport.bottom - 50) area.scrollTop += 18;
+  if (window.innerWidth <= 980) {
+    if (event.clientY < 70) window.scrollBy(0, -16);
+    else if (event.clientY > window.innerHeight - 70) window.scrollBy(0, 16);
+  } else {
+    if (event.clientY < viewport.top + 50) area.scrollTop -= 18;
+    if (event.clientY > viewport.bottom - 50) area.scrollTop += 18;
+  }
   const cards = [...els.questionGrid.querySelectorAll(".question-card")].filter(card => !move.ids.includes(card.dataset.id));
   let nearest = null;
   let distance = Infinity;
@@ -2757,7 +2793,9 @@ function moveQuestionPointer(event) {
   move.target = nearest;
   if (nearest) {
     const rect = nearest.getBoundingClientRect();
-    move.after = event.clientY > rect.bottom || (event.clientY >= rect.top && event.clientX > rect.left + rect.width / 2);
+    move.after = window.innerWidth <= 560
+      ? event.clientY > rect.top + rect.height / 2
+      : event.clientY > rect.bottom || (event.clientY >= rect.top && event.clientX > rect.left + rect.width / 2);
     nearest.classList.add(move.after ? "drop-after" : "drop-before");
   }
 }
@@ -2806,6 +2844,7 @@ function handleQuestionDrop(event) {
 
 function clearQuestionDragState() {
   state.draggedQuestionId = null;
+  document.getElementById("questionDragGhost")?.remove();
   els.questionGrid.querySelectorAll(".is-dragging,.drop-before,.drop-after").forEach((item) => {
     item.classList.remove("is-dragging", "drop-before", "drop-after");
     delete item.dataset.dropAfter;
