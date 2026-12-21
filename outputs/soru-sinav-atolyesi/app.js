@@ -1,9 +1,13 @@
 const storageKey = "soru-sinav-atolyesi-draft-v2";
 const cropSourceDbName = "aren-academy-testmaker-crop-sources";
+const workspaceDraftDbName = "aren-academy-testmaker-workspace";
 const NEW_FEATURE_EXPIRES_AT = Date.parse("2027-01-04T23:59:59+03:00");
 const WHATS_NEW_DISMISSED_KEY = "aren-sinav-whats-new-20261220";
 const WHATS_NEW_SESSION_KEY = "aren-sinav-whats-new-session-20261220";
 let cropSourceDbPromise;
+let workspaceDraftDbPromise;
+let workspaceAutoSaveReady = false;
+let workspaceSaveTimer = null;
 
 function defaultCustomOptic() {
   return { mode: "auto", src: "", name: "", widthPercent: 100, placement: "inline" };
@@ -43,6 +47,7 @@ const state = {
   documentVariants: [],
   documentGroup: "",
   draggedQuestionId: null,
+  moveArmedQuestionId: null,
   selectedQuestionIds: new Set(),
   selectionMode: false,
   selectionAnchorId: null,
@@ -380,9 +385,11 @@ async function init() {
   updateBadges();
   redrawDrawingCanvas();
   refreshIcons();
-  maybeShowWhatsNew();
   await restoreCropSources();
+  await restoreWorkspaceDraft();
+  workspaceAutoSaveReady = true;
   updateBadges();
+  maybeShowWhatsNew();
 }
 
 function bindEvents() {
@@ -603,6 +610,7 @@ function bindEvents() {
       state.settings.printOptions[key] = input.type === "checkbox" ? input.checked : input.value.trim();
     });
     closeModal(els.otherSettingsModal);
+    scheduleWorkspaceAutoSave();
   });
   els.watermarkToggle.addEventListener("change", () => {
     if (els.watermarkToggle.checked) openWatermarkModal();
@@ -782,9 +790,13 @@ function bindEvents() {
     if (!els.editorModal.classList.contains("hidden") && !event.target.closest(".editor-popover, .menu-wrap, #insertTableBtn, #insertSigmaBtn, #insertOmegaBtn, #insertEquationBtn")) {
       closeEditorPopovers();
     }
+    if (state.moveArmedQuestionId && !event.target.closest(".question-card")) {
+      setMoveArmedQuestion(null);
+    }
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      if (state.moveArmedQuestionId) setMoveArmedQuestion(null);
       if (!els.drawingTextPopover.classList.contains("hidden")) closeDrawingTextPopover();
       else if (!els.moreDrawingModal.classList.contains("hidden")) els.moreDrawingModal.classList.add("hidden");
       else if (!els.editorModal.classList.contains("hidden")) closeEditorPopovers();
@@ -914,6 +926,12 @@ function bindEvents() {
   $(".doc-preview").addEventListener("scroll", updateDocumentPageSummary);
 
   els.questionGrid.addEventListener("pointerdown", startQuestionMove);
+  els.questionGrid.addEventListener("touchmove", (event) => {
+    if (questionMove?.active) event.preventDefault();
+  }, { passive: false });
+  els.questionGrid.addEventListener("contextmenu", (event) => {
+    if (event.target.closest(".question-card") && !event.target.closest("input,textarea")) event.preventDefault();
+  });
   els.questionGrid.addEventListener("dragstart", (event) => event.preventDefault());
   window.addEventListener("pointermove", moveQuestionPointer);
   window.addEventListener("pointerup", finishQuestionMove);
@@ -923,6 +941,18 @@ function bindEvents() {
   els.questionGrid.addEventListener("dragend", clearQuestionDragState);
   $(".work-area").addEventListener("dragover", (event) => event.preventDefault());
   $(".work-area").addEventListener("drop", handleDrop);
+
+  const inspectorPanel = $(".left-panel.studio-inspector");
+  inspectorPanel?.addEventListener("input", scheduleWorkspaceAutoSave);
+  inspectorPanel?.addEventListener("change", scheduleWorkspaceAutoSave);
+  window.addEventListener("pagehide", () => {
+    if (workspaceAutoSaveReady && workspaceSaveTimer) void persistWorkspaceDraftNow();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && workspaceAutoSaveReady && workspaceSaveTimer) {
+      void persistWorkspaceDraftNow();
+    }
+  });
 }
 
 function applyExamMode() {
@@ -939,6 +969,7 @@ function applyExamMode() {
   els.answerKeyOption.classList.remove("hidden");
   els.groupName.disabled = isSheet;
   els.groupName.style.opacity = isSheet ? "0.62" : "1";
+  scheduleWorkspaceAutoSave();
 }
 
 function showAdvancedPanel() {
@@ -1346,6 +1377,7 @@ function renderPdfOverlays() {
   });
   els.pdfQuestionTotal.textContent = `Seçilen: ${state.questions.filter((q) => q.pdfId === pdf.id).length}`;
   refreshIcons();
+  scheduleWorkspaceAutoSave();
 }
 
 function setCropMode(mode) {
@@ -2517,6 +2549,7 @@ function renderQuestionGrid() {
   updateQuestionSelection();
   updateDockJumpDirection();
   refreshIcons();
+  scheduleWorkspaceAutoSave();
 }
 
 function renderQuestionSection(sectionInfo, numberMap) {
@@ -2551,10 +2584,10 @@ function renderQuestionCard(question, index, numberMap = getQuestionNumberMap())
   const canMovePrevious = index > 0;
   const canMoveNext = index < state.questions.length - 1;
   return `
-    <article class="question-card ${question.expanded ? "wide-print" : ""} ${question.asDescription ? "is-description" : ""}" data-id="${question.id}" data-index="${index}" aria-label="${escapeHtml(number ? `${number}. soru` : "Açıklama")}" style="--question-gap:${getQuestionGap(question)}mm">
+    <article class="question-card ${question.expanded ? "wide-print" : ""} ${question.asDescription ? "is-description" : ""} ${state.moveArmedQuestionId === question.id ? "is-move-armed" : ""}" data-id="${question.id}" data-index="${index}" aria-label="${escapeHtml(number ? `${number}. soru` : "Açıklama")}" style="--question-gap:${getQuestionGap(question)}mm">
       <input class="question-select" data-select-question type="checkbox" aria-label="${escapeHtml(number ? `${number}. soruyu seç` : "Açıklamayı seç")}" ${state.selectedQuestionIds.has(question.id) ? "checked" : ""} />
       <div class="card-header-bar">
-        <span class="card-drag-handle" data-drag-handle title="Basılı tutup taşı" aria-label="Soruyu taşı"><i data-lucide="move"></i></span>
+        <span class="card-drag-handle" data-drag-handle role="button" tabindex="0" title="Taşımak için dokun veya sürükle" aria-label="Soruyu taşı"><i data-lucide="move"></i></span>
         ${cardTitle}
         ${getQuestionHeightPercent(question) !== 100 ? `<span class="question-height-badge"><i data-lucide="move-vertical"></i>%${getQuestionHeightPercent(question)}</span>` : ""}
         <div class="card-top-tools">
@@ -2575,6 +2608,7 @@ function renderQuestionCard(question, index, numberMap = getQuestionNumberMap())
       </div>
       <div class="card-thumb-wrap">
         ${content}
+        <div class="card-armed-badge" aria-hidden="true"><span>Basılı tutup sürükle</span></div>
         <div class="card-drag-badge" aria-hidden="true"><i data-lucide="move"></i><span>Taşınıyor</span></div>
       </div>
       ${question.asDescription ? "" : `<div class="answer-row">
@@ -2755,10 +2789,37 @@ function reorderQuestions(sourceIds, targetId, placeAfter = false) {
   });
   state.questions = populated.flatMap((block) => block.ids.map((id) => questionById.get(id)).filter(Boolean));
   state.sections = populated.map((block) => block.section);
+  state.moveArmedQuestionId = null;
   ensureSections();
   renderQuestionGrid();
   showToast(movingIds.length > 1 ? `${movingIds.length} soru taşındı` : "Soru yeni sırasına taşındı");
   return true;
+}
+
+function setMoveArmedQuestion(id) {
+  state.moveArmedQuestionId = id || null;
+  els.questionGrid?.querySelectorAll(".question-card").forEach((card) => {
+    const armed = Boolean(state.moveArmedQuestionId) && (
+      card.dataset.id === state.moveArmedQuestionId ||
+      (state.selectedQuestionIds.has(state.moveArmedQuestionId) && state.selectedQuestionIds.has(card.dataset.id))
+    );
+    card.classList.toggle("is-move-armed", armed);
+  });
+}
+
+function activateQuestionDrag(move, clientX, clientY) {
+  if (!move) return;
+  clearTimeout(move.holdTimer);
+  move.holdTimer = null;
+  if (!move.active) {
+    move.active = true;
+    try { navigator.vibrate?.(16); } catch {}
+  }
+  state.draggedQuestionId = move.card.dataset.id;
+  els.questionGrid.querySelectorAll(".question-card").forEach((card) =>
+    card.classList.toggle("is-dragging", move.ids.includes(card.dataset.id))
+  );
+  updateQuestionDragGhost(move, clientX, clientY);
 }
 
 let questionMove = null;
@@ -2788,22 +2849,70 @@ function startQuestionMove(event) {
   const card = event.target.closest(".question-card");
   if (!card || event.button !== 0 || !event.isPrimary || event.target.closest("button,input,select,textarea,a,label")) return;
   const fromHandle = Boolean(event.target.closest("[data-drag-handle]"));
-  if (event.pointerType === "touch" && !fromHandle) return;
-  if (fromHandle) event.preventDefault();
+  const wasArmed = Boolean(state.moveArmedQuestionId) && (
+    card.dataset.id === state.moveArmedQuestionId ||
+    (state.selectedQuestionIds.has(state.moveArmedQuestionId) && state.selectedQuestionIds.has(card.dataset.id))
+  );
+  if (state.moveArmedQuestionId && !wasArmed && !fromHandle) {
+    setMoveArmedQuestion(null);
+  }
   const ids = state.selectedQuestionIds.has(card.dataset.id) ? selectedQuestions().map((q) => q.id) : [card.dataset.id];
-  questionMove = { pointerId: event.pointerId, card, ids, x: event.clientX, y: event.clientY, shiftKey: event.shiftKey, pointerType: event.pointerType || "mouse", fromHandle, active: false, target: null };
-  try { els.questionGrid.setPointerCapture?.(event.pointerId); } catch {}
+  const move = {
+    pointerId: event.pointerId,
+    card,
+    ids,
+    x: event.clientX,
+    y: event.clientY,
+    lastX: event.clientX,
+    lastY: event.clientY,
+    shiftKey: event.shiftKey,
+    pointerType: event.pointerType || "mouse",
+    fromHandle,
+    wasArmed,
+    holdActivated: false,
+    holdTimer: null,
+    active: false,
+    target: null,
+  };
+  questionMove = move;
+  if (fromHandle || wasArmed) {
+    event.preventDefault();
+    try { els.questionGrid.setPointerCapture?.(event.pointerId); } catch {}
+    if (wasArmed) {
+      move.holdTimer = setTimeout(() => {
+        if (questionMove !== move || move.active) return;
+        activateQuestionDrag(move, move.lastX, move.lastY);
+      }, 160);
+    }
+  } else if (move.pointerType === "touch") {
+    move.holdTimer = setTimeout(() => {
+      if (questionMove !== move || move.active) return;
+      move.holdActivated = true;
+      try { els.questionGrid.setPointerCapture?.(move.pointerId); } catch {}
+      activateQuestionDrag(move, move.lastX, move.lastY);
+    }, 280);
+  } else {
+    try { els.questionGrid.setPointerCapture?.(event.pointerId); } catch {}
+  }
 }
 
 function moveQuestionPointer(event) {
   const move = questionMove;
   if (!move || move.pointerId !== event.pointerId) return;
-  if (!move.active && Math.hypot(event.clientX - move.x, event.clientY - move.y) < 6) return;
-  move.active = true;
-  state.draggedQuestionId = move.card.dataset.id;
-  els.questionGrid.querySelectorAll(".question-card").forEach((card) => card.classList.toggle("is-dragging", move.ids.includes(card.dataset.id)));
+  move.lastX = event.clientX;
+  move.lastY = event.clientY;
+  const dist = Math.hypot(event.clientX - move.x, event.clientY - move.y);
+  if (move.pointerType === "touch" && !move.fromHandle && !move.wasArmed && !move.holdActivated) {
+    if (dist > 8) {
+      clearTimeout(move.holdTimer);
+      move.holdTimer = null;
+      questionMove = null;
+    }
+    return;
+  }
+  if (!move.active && dist < 6) return;
+  activateQuestionDrag(move, event.clientX, event.clientY);
   event.preventDefault();
-  updateQuestionDragGhost(move, event.clientX, event.clientY);
   const area = $(".work-area");
   const viewport = area.getBoundingClientRect();
   if (window.innerWidth <= 980) {
@@ -2837,12 +2946,22 @@ function moveQuestionPointer(event) {
 function finishQuestionMove(event) {
   const move = questionMove;
   if (!move || move.pointerId !== event.pointerId) return;
+  clearTimeout(move.holdTimer);
+  move.holdTimer = null;
   questionMove = null;
-  if (els.questionGrid.hasPointerCapture(event.pointerId)) els.questionGrid.releasePointerCapture(event.pointerId);
+  if (els.questionGrid.hasPointerCapture?.(event.pointerId)) els.questionGrid.releasePointerCapture(event.pointerId);
   clearQuestionDragState();
   if (event.type === "pointercancel") return;
-  if (move.active && move.target) reorderQuestions(move.ids, move.target.dataset.id, move.after);
-  else if (!move.active && state.selectionMode) toggleQuestionSelection(move.card.dataset.id, move.shiftKey);
+  if (move.active) {
+    setMoveArmedQuestion(null);
+    if (move.target) reorderQuestions(move.ids, move.target.dataset.id, move.after);
+  } else if (move.fromHandle) {
+    const nextArmed = move.wasArmed ? null : move.card.dataset.id;
+    setMoveArmedQuestion(nextArmed);
+    if (nextArmed) showToast("Soru taşımaya hazır: basılı tutup sürükleyin");
+  } else if (state.selectionMode) {
+    toggleQuestionSelection(move.card.dataset.id, move.shiftKey);
+  }
 }
 
 function handleQuestionDragOver(event) {
@@ -2896,6 +3015,7 @@ function previewQuestion(question) {
 }
 
 function removeQuestion(id) {
+  if (state.moveArmedQuestionId === id) state.moveArmedQuestionId = null;
   const removedIndex = state.questions.findIndex((question) => question.id === id);
   state.questions = state.questions.filter((question) => question.id !== id);
   if (removedIndex >= 0) {
@@ -2913,6 +3033,7 @@ function removeQuestion(id) {
 }
 
 function clearAllQuestions() {
+  state.moveArmedQuestionId = null;
   state.questions = [];
   state.sections = [{ id: "default-section", start: 0, title: "", resetNumbering: false, newPage: false }];
   renderQuestionGrid();
@@ -3080,6 +3201,7 @@ function setAccentColor(color) {
   $$("#colorSwatches .swatch[data-color]").forEach((button) => {
     button.classList.toggle("active", button.dataset.color.toLowerCase() === color.toLowerCase());
   });
+  scheduleWorkspaceAutoSave();
 }
 
 function applyMarginPreset() {
@@ -3108,6 +3230,7 @@ function saveMargins() {
   };
   updateMarginLabels();
   closeModal(els.marginsModal);
+  scheduleWorkspaceAutoSave();
 }
 
 function updateMarginLabels() {
@@ -3143,6 +3266,7 @@ function saveWatermark() {
   };
   els.watermarkToggle.checked = true;
   closeModal(els.watermarkModal);
+  scheduleWorkspaceAutoSave();
 }
 
 function openWatermarkModal() {
@@ -3352,6 +3476,7 @@ function toggleEditorPopover(popover, trigger) {
   const left = clamp(trigRect.left - modalRect.left, 12, Math.max(12, modalRect.width - popWidth - 12));
   popover.style.top = `${top}px`;
   popover.style.left = `${left}px`;
+  popover.style.maxHeight = `${Math.max(150, Math.floor(modalRect.height - top - 12))}px`;
   trigger.setAttribute("aria-expanded", "true");
   if (popover === els.equationPickerPopover) updateEquationPreview();
 }
@@ -5324,25 +5449,124 @@ async function exportQuestionPackage() {
   if (saved) saveLocalDraft();
 }
 
-function saveLocalDraft() {
-  const payload = {
+function openWorkspaceDraftDb() {
+  if (!window.indexedDB) return Promise.reject(new Error("IndexedDB kullanılamıyor"));
+  if (!workspaceDraftDbPromise) {
+    workspaceDraftDbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(workspaceDraftDbName, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains("drafts")) {
+          request.result.createObjectStore("drafts", { keyPath: "id" });
+        }
+      };
+      request.onsuccess = () => {
+        request.result.onversionchange = () => {
+          request.result.close();
+          workspaceDraftDbPromise = null;
+        };
+        resolve(request.result);
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error("Taslak deposu başka sekmede açık"));
+    }).catch((error) => {
+      workspaceDraftDbPromise = null;
+      throw error;
+    });
+  }
+  return workspaceDraftDbPromise;
+}
+
+async function workspaceDraftTransaction(mode, operation) {
+  const db = await openWorkspaceDraftDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("drafts", mode);
+    const request = operation(transaction.objectStore("drafts"));
+    let result;
+    request.onsuccess = () => { result = request.result; };
+    transaction.oncomplete = () => resolve(result);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+function buildWorkspaceDraftPayload() {
+  return JSON.parse(JSON.stringify({
+    version: 2,
+    updatedAt: Date.now(),
     examKind: state.examKind,
     fields: collectFields(),
     settings: state.settings,
     sections: state.sections,
     questions: state.questions,
-  };
+  }));
+}
+
+async function persistWorkspaceDraftNow() {
+  clearTimeout(workspaceSaveTimer);
+  workspaceSaveTimer = null;
+  const payload = buildWorkspaceDraftPayload();
   try {
     localStorage.setItem(storageKey, JSON.stringify(payload));
   } catch (error) {
+    try { localStorage.removeItem(storageKey); } catch {}
     console.warn("Local draft storage unavailable", error);
   }
+  try {
+    await workspaceDraftTransaction("readwrite", (store) => store.put({ id: "current", ...payload }));
+  } catch (error) {
+    console.warn("IndexedDB workspace draft could not be saved", error);
+  }
+}
+
+function scheduleWorkspaceAutoSave() {
+  if (!workspaceAutoSaveReady) return;
+  clearTimeout(workspaceSaveTimer);
+  workspaceSaveTimer = setTimeout(() => { void persistWorkspaceDraftNow(); }, 180);
+}
+
+async function readStoredWorkspaceDraft() {
+  try {
+    const stored = await workspaceDraftTransaction("readonly", (store) => store.get("current"));
+    if (stored && typeof stored === "object") return stored;
+  } catch (error) {
+    console.warn("IndexedDB workspace draft unavailable", error);
+  }
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) return JSON.parse(raw);
+  } catch (error) {
+    console.warn("Local draft storage read failed", error);
+  }
+  return null;
+}
+
+async function clearStoredWorkspaceDraft() {
+  clearTimeout(workspaceSaveTimer);
+  workspaceSaveTimer = null;
+  try { localStorage.removeItem(storageKey); } catch {}
+  try {
+    await workspaceDraftTransaction("readwrite", (store) => store.delete("current"));
+  } catch {}
+}
+
+async function restoreWorkspaceDraft() {
+  const draft = await readStoredWorkspaceDraft();
+  if (!draft || typeof draft !== "object") return false;
+  const hasQuestions = Array.isArray(draft.questions) && draft.questions.length > 0;
+  const hasFields = draft.fields && Object.values(draft.fields).some((v) => typeof v === "string" && v.trim() !== "");
+  if (!hasQuestions && !hasFields && !draft.examKind) return false;
+  applyDraft(draft, { preserveLoadedFlags: true, skipAutoSave: true });
+  return true;
+}
+
+function saveLocalDraft() {
+  void persistWorkspaceDraftNow();
 }
 
 async function importQuestionPackage(event) {
   const file = event.target.files?.[0];
   if (!file) {
-    loadLocalDraft();
+    await loadLocalDraft();
     return;
   }
   try {
@@ -5356,45 +5580,55 @@ async function importQuestionPackage(event) {
   event.target.value = "";
 }
 
-function loadLocalDraft() {
-  const raw = localStorage.getItem(storageKey);
-  if (!raw) {
+async function loadLocalDraft() {
+  const draft = await readStoredWorkspaceDraft();
+  if (!draft) {
     showToast("Kayıtlı taslak yok");
     return;
   }
-  applyDraft(JSON.parse(raw));
+  applyDraft(draft);
   showToast("Taslak geri yüklendi");
 }
 
-function applyDraft(draft) {
-  state.selectedQuestionIds.clear();
-  state.selectionAnchorId = null;
-  state.examKind = draft.examKind || "written";
-  state.questions = Array.isArray(draft.questions) ? draft.questions : [];
-  state.sections = Array.isArray(draft.sections)
-    ? draft.sections
-    : [{ id: "default-section", start: 0, title: "", resetNumbering: false, newPage: false }];
-  const settings = draft.settings || {};
-  state.settings = {
-    ...state.settings, ...settings,
-    margins: { ...state.settings.margins, ...settings.margins },
-    watermark: { ...state.settings.watermark, ...settings.watermark },
-    printOptions: { ...state.settings.printOptions, ...settings.printOptions },
-    customOptic: { ...defaultCustomOptic(), ...(settings.customOptic || {}) },
-  };
-  state.questions.forEach((question) => { question.loaded = true; });
-  normalizeWorkspaceState();
-  if (els.autoFitMode) els.autoFitMode.value = "standard";
-  fillFields(draft.fields || {});
-  if (els.docAutoFitSelect && els.autoFitMode) els.docAutoFitSelect.value = els.autoFitMode.value;
-  els.questionGapToggle.checked = state.settings.globalGap > 0 || els.questionGapToggle.checked;
-  els.watermarkToggle.checked = Boolean(state.settings.watermark?.enabled);
-  updateCustomOpticUi();
-  applyExamMode();
-  updateMarginLabels();
-  setAccentColor(state.settings.accentColor || "#0f2f57");
-  renderQuestionGrid();
-  updateBadges();
+function applyDraft(draft, options = {}) {
+  const prevAutoSaveReady = workspaceAutoSaveReady;
+  if (options.skipAutoSave) workspaceAutoSaveReady = false;
+  try {
+    state.selectedQuestionIds.clear();
+    state.selectionAnchorId = null;
+    state.moveArmedQuestionId = null;
+    state.examKind = draft.examKind || "written";
+    state.questions = Array.isArray(draft.questions) ? draft.questions : [];
+    state.sections = Array.isArray(draft.sections)
+      ? draft.sections
+      : [{ id: "default-section", start: 0, title: "", resetNumbering: false, newPage: false }];
+    const settings = draft.settings || {};
+    state.settings = {
+      ...state.settings, ...settings,
+      margins: { ...state.settings.margins, ...settings.margins },
+      watermark: { ...state.settings.watermark, ...settings.watermark },
+      printOptions: { ...state.settings.printOptions, ...settings.printOptions },
+      customOptic: { ...defaultCustomOptic(), ...(settings.customOptic || {}) },
+    };
+    state.questions.forEach((question) => {
+      question.loaded = options.preserveLoadedFlags ? question.loaded !== false : true;
+    });
+    normalizeWorkspaceState();
+    if (els.autoFitMode) els.autoFitMode.value = "standard";
+    fillFields(draft.fields || {});
+    if (els.docAutoFitSelect && els.autoFitMode) els.docAutoFitSelect.value = els.autoFitMode.value;
+    els.questionGapToggle.checked = state.settings.globalGap > 0 || els.questionGapToggle.checked;
+    els.watermarkToggle.checked = Boolean(state.settings.watermark?.enabled);
+    updateCustomOpticUi();
+    applyExamMode();
+    updateMarginLabels();
+    setAccentColor(state.settings.accentColor || "#0f2f57");
+    renderQuestionGrid();
+    updateBadges();
+  } finally {
+    if (options.skipAutoSave) workspaceAutoSaveReady = prevAutoSaveReady;
+  }
+  if (!options.skipAutoSave) scheduleWorkspaceAutoSave();
 }
 
 function collectFields() {
@@ -5686,6 +5920,7 @@ function updateCustomOpticUi() {
   const widthPercent = clamp(Number(state.settings.customOptic.widthPercent) || 100, 35, 100);
   if (els.opticWidthRange) els.opticWidthRange.value = String(widthPercent);
   if (els.opticWidthLabel) els.opticWidthLabel.textContent = `%${widthPercent}`;
+  scheduleWorkspaceAutoSave();
 }
 
 async function loadCustomOpticFile(file) {
@@ -5948,4 +6183,4 @@ function autoDetectPageQuestions() {
   return added;
 }
 
-init();
+window.__workspaceInitPromise = init();

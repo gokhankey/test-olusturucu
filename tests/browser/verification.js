@@ -51,6 +51,11 @@ document.querySelector("#run").onclick = async () => {
   const s = w.eval("state");
   output.length = 0;
   try {
+    await w.__workspaceInitPromise;
+    await w.clearStoredWorkspaceDraft();
+    if (s.questions.length) {
+      w.applyDraft({ questions: [], sections: [{ id: "default-section", start: 0, title: "" }], settings: { globalGap: 0, watermark: { enabled: false } }, fields: { testTitle: "", schoolName: "", pageLayout: "classic", autoFitMode: "standard", includeAnswerKey: false, includeOptic: false, groupName: "Grup Yok" } }, { skipAutoSave: true });
+    }
     check(typeof w.html2canvas === "function" && !!w.jspdf, "Local PDF dependencies");
     check(d.title==="Aren Sınav Atölyesi" && d.querySelector(".brand strong")?.textContent.trim()==="Aren Sınav Atölyesi" && d.querySelector(".brand-logo")?.getAttribute("src")==="./aren-logo-navy.png", "Aren Academy branding and logo");
     const layoutField=d.querySelector("#paperLayoutField");
@@ -905,6 +910,109 @@ document.querySelector("#run").onclick = async () => {
       frame.style.width=prevFW2;
       frame.style.height=prevFH2;
     }
+
+    // Mobile Soru Yazım Editörü button bounds (390x844 & keyboard-open 360x420)
+    const prevFW3=frame.style.width;
+    const prevFH3=frame.style.height;
+    try {
+      frame.style.width="390px";
+      frame.style.height="844px";
+      w.openEditor();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const edModal=d.querySelector("#editorModal .editor-modal");
+      const mRect390=edModal.getBoundingClientRect();
+      const headBtns=[...d.querySelectorAll("#editorModal .editor-header-actions > button, #editorModal .editor-header-actions .menu-wrap > button")];
+      const toolBtns=[...d.querySelectorAll("#editorModal .editor-toolbar button")];
+      check(headBtns.every(b=>{const r=b.getBoundingClientRect();return r.top>=mRect390.top-1 && r.bottom<=mRect390.bottom+1 && r.left>=mRect390.left-1 && r.right<=mRect390.right+1;}),"Editor header buttons stay cleanly inside modal on 390x844");
+      check(toolBtns.every(b=>{const r=b.getBoundingClientRect();return r.top>=mRect390.top-1 && r.bottom<=mRect390.bottom+1 && r.left>=mRect390.left-1 && r.right<=mRect390.right+1;}),"Editor toolbar buttons stay cleanly inside modal on 390x844");
+      const subRect=d.querySelector('#editorModal button[data-command="subscript"] sub').getBoundingClientRect();
+      const supRect=d.querySelector('#editorModal button[data-command="superscript"] sup').getBoundingClientRect();
+      check(subRect.top>supRect.top+3,`Subscript sits lower than superscript in toolbar (sub=${Math.round(subRect.top)}, sup=${Math.round(supRect.top)})`);
+
+      frame.style.width="360px";
+      frame.style.height="420px";
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const mRectKbd=edModal.getBoundingClientRect();
+      check(headBtns.every(b=>{const r=b.getBoundingClientRect();return r.top>=mRectKbd.top-1 && r.bottom<=mRectKbd.bottom+1 && r.left>=mRectKbd.left-1 && r.right<=mRectKbd.right+1;}),"Editor header buttons remain unclipped with phone keyboard open (360x420)");
+      check(toolBtns.every(b=>{const r=b.getBoundingClientRect();return r.top>=mRectKbd.top-1 && r.bottom<=mRectKbd.bottom+1 && r.left>=mRectKbd.left-1 && r.right<=mRectKbd.right+1;}),"Editor toolbar buttons remain unclipped with phone keyboard open (360x420)");
+      d.querySelector("#closeEditorBtn").click();
+    } finally {
+      frame.style.width=prevFW3;
+      frame.style.height=prevFH3;
+    }
+
+    // Tap-to-arm [✥] + card press-and-hold drag UX
+    w.applyDraft({questions:Array.from({length:4},(_,i)=>({id:"arm-"+i,kind:"image",src:source,loaded:true,answer:["A","B","C","D"][i]})),sections:[{id:"arm-sec",start:0,title:""}],settings:{globalGap:0,watermark:{enabled:false}},fields:{}});
+    const prevFW4=frame.style.width;
+    const prevFH4=frame.style.height;
+    try {
+      frame.style.width="390px";
+      frame.style.height="844px";
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const a0=d.querySelector('.question-card[data-id="arm-0"]');
+      const a1=d.querySelector('.question-card[data-id="arm-1"]');
+      const handleA0=a0.querySelector("[data-drag-handle]");
+      const haRect=handleA0.getBoundingClientRect();
+      handleA0.dispatchEvent(new w.PointerEvent("pointerdown",{bubbles:true,button:0,isPrimary:true,pointerType:"touch",pointerId:81,clientX:haRect.left+10,clientY:haRect.top+10}));
+      w.dispatchEvent(new w.PointerEvent("pointerup",{bubbles:true,pointerType:"touch",pointerId:81,clientX:haRect.left+10,clientY:haRect.top+10}));
+      check(a0.classList.contains("is-move-armed"),"Tapping move handle arms question card for dragging");
+
+      const th0=a0.querySelector(".question-thumb");
+      const th0Rect=th0.getBoundingClientRect();
+      const a1Rect=a1.getBoundingClientRect();
+      th0.dispatchEvent(new w.PointerEvent("pointerdown",{bubbles:true,button:0,isPrimary:true,pointerType:"touch",pointerId:82,clientX:th0Rect.left+20,clientY:th0Rect.top+20}));
+      w.dispatchEvent(new w.PointerEvent("pointermove",{bubbles:true,pointerType:"touch",pointerId:82,clientX:a1Rect.left+a1Rect.width*0.75,clientY:a1Rect.top+a1Rect.height*0.6}));
+      await new Promise(resolve=>setTimeout(resolve,260));
+      check(a0.classList.contains("is-dragging"),"Armed question can be dragged directly from its thumbnail");
+      w.dispatchEvent(new w.PointerEvent("pointerup",{bubbles:true,pointerType:"touch",pointerId:82,clientX:a1Rect.left+a1Rect.width*0.75,clientY:a1Rect.top+a1Rect.height*0.6}));
+      check(s.questions[1].id==="arm-0" && !d.querySelector('.question-card.is-move-armed'),"Dropping armed question reorders it and disarms move mode");
+
+      const b0=d.querySelector('.question-card[data-id="arm-1"]');
+      const b1=d.querySelector('.question-card[data-id="arm-0"]');
+      const bTh=b0.querySelector(".question-thumb");
+      const bThRect=bTh.getBoundingClientRect();
+      const b1Rect=b1.getBoundingClientRect();
+      bTh.dispatchEvent(new w.PointerEvent("pointerdown",{bubbles:true,button:0,isPrimary:true,pointerType:"touch",pointerId:83,clientX:bThRect.left+20,clientY:bThRect.top+20}));
+      await new Promise(resolve=>setTimeout(resolve,320));
+      check(b0.classList.contains("is-dragging"),"Stationary long-press on thumbnail activates drag mode");
+      w.dispatchEvent(new w.PointerEvent("pointermove",{bubbles:true,pointerType:"touch",pointerId:83,clientX:b1Rect.left+b1Rect.width*0.75,clientY:b1Rect.top+b1Rect.height*0.6}));
+      w.dispatchEvent(new w.PointerEvent("pointerup",{bubbles:true,pointerType:"touch",pointerId:83,clientX:b1Rect.left+b1Rect.width*0.75,clientY:b1Rect.top+b1Rect.height*0.6}));
+      check(s.questions[1].id==="arm-1","Long-press drag reorders question cleanly");
+    } finally {
+      frame.style.width=prevFW4;
+      frame.style.height=prevFH4;
+    }
+
+    // Workspace auto-persist across real page reload
+    w.applyDraft({
+      questions:[
+        {id:"persist-0",kind:"image",src:source,loaded:true,answer:"C"},
+        {id:"persist-1",kind:"image",src:source,loaded:true,answer:"E"},
+        {id:"persist-2",kind:"manual",html:"<p>Kalıcı soru testi</p>",loaded:true,answer:""},
+      ],
+      sections:[{id:"persist-sec",start:0,title:""}],
+      settings:{globalGap:0,watermark:{enabled:false}},
+      fields:{testTitle:"Yenileme Koruma Testi"},
+    });
+    d.querySelector("#testTitle").dispatchEvent(new w.Event("input",{bubbles:true}));
+    await w.persistWorkspaceDraftNow();
+    await new Promise((resolve)=>{
+      frame.addEventListener("load",resolve,{once:true});
+      frame.contentWindow.location.reload();
+    });
+    const w2=frame.contentWindow;
+    await w2.__workspaceInitPromise;
+    const d2=w2.document;
+    const s2=w2.eval("state");
+    check(
+      s2.questions.length===3 &&
+      s2.questions[0].answer==="C" &&
+      s2.questions[1].answer==="E" &&
+      d2.querySelector("#testTitle").value==="Yenileme Koruma Testi" &&
+      d2.querySelector("#loadedCountText").textContent==="3 öğe yüklendi",
+      "Questions, answers and exam title persist automatically across real page reload"
+    );
+    await w2.clearStoredWorkspaceDraft();
 
     result.textContent=output.join("\n")+"\nALL CHECKS PASSED";
   } catch(error) {result.textContent=output.join("\n")+"\nERROR: "+error.stack;}
