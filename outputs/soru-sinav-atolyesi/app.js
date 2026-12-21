@@ -161,6 +161,8 @@ const els = {
   dockAddBtn: $("#dockAddBtn"),
   dockClearBtn: $("#dockClearBtn"),
   dockSaveBtn: $("#dockSaveBtn"),
+  dockSettingsJumpBtn: $("#dockSettingsJumpBtn"),
+  dockSettingsJumpText: $("#dockSettingsJumpText"),
   dockPreviewBtn: $("#dockPreviewBtn"),
   pdfInput: $("#pdfInput"),
   mediaInput: $("#mediaInput"),
@@ -410,7 +412,10 @@ function bindEvents() {
   els.dockAddBtn.addEventListener("click", () => openFilePicker(els.mediaInput));
   els.dockClearBtn.addEventListener("click", clearAllQuestions);
   els.dockSaveBtn.addEventListener("click", exportQuestionPackage);
+  els.dockSettingsJumpBtn?.addEventListener("click", handleDockSettingsJump);
   els.dockPreviewBtn?.addEventListener("click", openDocumentPreview);
+  window.addEventListener("scroll", updateDockJumpDirection, { passive: true });
+  window.addEventListener("resize", updateDockJumpDirection);
 
   els.pdfInput.addEventListener("change", (event) => loadPdfFiles(event.target.files));
   els.mediaInput.addEventListener("change", handleMediaFiles);
@@ -2415,11 +2420,39 @@ function getQuestionGap(question) {
   return Number(state.settings.globalGap) || 0;
 }
 
+function isInspectorInUpperView() {
+  const inspector = document.querySelector(".left-panel.studio-inspector");
+  if (!inspector) return false;
+  const rect = inspector.getBoundingClientRect();
+  return rect.top <= window.innerHeight * 0.45;
+}
+
+function updateDockJumpDirection() {
+  if (!els.dockSettingsJumpBtn || !els.dockSettingsJumpText) return;
+  const inSettings = isInspectorInUpperView();
+  els.dockSettingsJumpBtn.classList.toggle("is-up", inSettings);
+  els.dockSettingsJumpText.textContent = inSettings ? "Sorular" : "Ayarlar";
+  const label = inSettings ? "Sorulara çık" : "Test adı ve sınav ayarlarına in";
+  els.dockSettingsJumpBtn.title = label;
+  els.dockSettingsJumpBtn.setAttribute("aria-label", label);
+}
+
+function handleDockSettingsJump() {
+  const inSettings = isInspectorInUpperView();
+  const target = inSettings
+    ? document.querySelector(".work-area")
+    : document.querySelector(".left-panel.studio-inspector");
+  if (!target) return;
+  target.scrollIntoView({ behavior: "smooth", block: "start" });
+  setTimeout(updateDockJumpDirection, 350);
+}
+
 function renderQuestionGrid() {
   normalizeWorkspaceState();
   const count = state.questions.filter((q) => q.loaded !== false).length;
   els.emptyState.classList.toggle("hidden", count > 0);
   els.floatingDock.classList.toggle("hidden", count === 0);
+  document.body.classList.toggle("has-questions", count > 0);
   els.loadedCountText.textContent = `${count} öğe yüklendi`;
   const numberMap = getQuestionNumberMap(state.questions, false);
   if (shouldShowSections()) {
@@ -2482,6 +2515,7 @@ function renderQuestionGrid() {
   });
 
   updateQuestionSelection();
+  updateDockJumpDirection();
   refreshIcons();
 }
 
@@ -2774,7 +2808,7 @@ function moveQuestionPointer(event) {
   const viewport = area.getBoundingClientRect();
   if (window.innerWidth <= 980) {
     if (event.clientY < 70) window.scrollBy(0, -16);
-    else if (event.clientY > window.innerHeight - 70) window.scrollBy(0, 16);
+    else if (event.clientY > window.innerHeight - 95) window.scrollBy(0, 16);
   } else {
     if (event.clientY < viewport.top + 50) area.scrollTop -= 18;
     if (event.clientY > viewport.bottom - 50) area.scrollTop += 18;
@@ -2793,7 +2827,7 @@ function moveQuestionPointer(event) {
   move.target = nearest;
   if (nearest) {
     const rect = nearest.getBoundingClientRect();
-    move.after = window.innerWidth <= 560
+    move.after = window.innerWidth <= 340
       ? event.clientY > rect.top + rect.height / 2
       : event.clientY > rect.bottom || (event.clientY >= rect.top && event.clientX > rect.left + rect.width / 2);
     nearest.classList.add(move.after ? "drop-after" : "drop-before");

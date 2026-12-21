@@ -6129,7 +6129,42 @@ body.promo-expired #whatsNewBtn {
    ===================================================================== */
 
 .floating-dock {
-  width: min(440px, calc(100% - 24px));
+  width: min(490px, calc(100% - 24px));
+}
+
+.floating-dock .dock-jump-btn {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd9ea;
+  background: #eef4fb;
+  color: #0f2f57;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.floating-dock .dock-jump-btn:hover {
+  background: #e1ecf9;
+  border-color: #93b4d8;
+  color: #0f2f57;
+}
+
+.floating-dock .dock-jump-btn svg {
+  width: 14px;
+  height: 14px;
+  color: #d97706;
+  flex: 0 0 auto;
+  transition: transform 0.18s ease;
+}
+
+.floating-dock .dock-jump-btn.is-up svg {
+  transform: rotate(180deg);
 }
 
 .floating-dock .dock-preview-btn {
@@ -6165,6 +6200,29 @@ body.promo-expired #whatsNewBtn {
 
   .left-panel.studio-inspector {
     order: 2;
+  }
+
+  .floating-dock {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: auto;
+    max-width: 500px;
+    margin: 0 auto;
+    z-index: 16;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(10px);
+    border: 1.5px solid #c7d6e8;
+    box-shadow: 0 12px 30px rgba(15, 47, 87, 0.22);
+  }
+
+  .floating-dock .dock-jump-btn {
+    display: inline-flex;
+  }
+
+  body.has-questions .app-footer {
+    padding-bottom: calc(74px + env(safe-area-inset-bottom));
   }
 }
 
@@ -6280,9 +6338,52 @@ body.promo-expired #whatsNewBtn {
   }
 
   .floating-dock {
-    width: calc(100% - 20px);
-    padding: 0 10px;
-    gap: 6px;
+    left: 6px;
+    right: 6px;
+    height: 48px;
+    padding: 0 6px;
+    gap: 2px;
+    border-radius: 12px;
+  }
+
+  #loadedCountText {
+    font-size: 11px;
+    font-weight: 700;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #dockAddBtn,
+  #dockClearBtn,
+  #dockSaveBtn {
+    width: 25px;
+    height: 25px;
+    flex: 0 0 25px;
+    border-radius: 7px;
+  }
+
+  #dockAddBtn svg,
+  #dockClearBtn svg,
+  #dockSaveBtn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .floating-dock .dock-jump-btn,
+  .floating-dock .dock-preview-btn {
+    height: 30px;
+    padding: 0 7px;
+    font-size: 11px;
+    gap: 3px;
+    border-radius: 7px;
+  }
+
+  .floating-dock .dock-jump-btn svg,
+  .floating-dock .dock-preview-btn svg {
+    width: 12.5px;
+    height: 12.5px;
   }
 }
 
@@ -6625,35 +6726,151 @@ body.promo-expired #whatsNewBtn {
   box-shadow: 6px 0 0 #d97706, 0 12px 26px rgba(15, 47, 87, 0.14);
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .question-grid,
   .section-question-grid {
-    grid-template-columns: 1fr;
-    gap: 14px;
-    padding: 14px 12px 18px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px 8px 18px;
+  }
+
+  .section-question-grid {
+    padding: 0;
   }
 
   .question-card {
     max-width: 100%;
+    padding: 7px 6px 8px;
+    border-radius: 12px;
+  }
+
+  .card-header-bar {
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 5px;
+    min-height: 0;
+  }
+
+  .selection-mode .card-header-bar {
+    padding-left: 20px;
+  }
+
+  .question-select {
+    top: 7px;
+    left: 6px;
+  }
+
+  .card-drag-handle {
+    width: 25px;
+    height: 25px;
+    flex: 0 0 25px;
+    border-radius: 7px;
+  }
+
+  .card-drag-handle svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .card-header-bar h3,
+  .card-header-bar .question-title,
+  .card-header-bar .description-title {
+    font-size: 13px;
+    gap: 2px;
+  }
+
+  .card-header-bar .question-title input {
+    width: 28px;
+    min-height: 23px;
+    font-size: 12.5px;
+    padding: 0 1px;
+  }
+
+  .question-card .card-top-tools {
+    flex: 1 1 100%;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 2px;
+  }
+
+  .question-card .card-top-tools button {
+    width: 100%;
+    min-width: 0;
+    height: 24px;
+    padding: 0;
+  }
+
+  .question-card .card-top-tools button svg {
+    width: 13.5px;
+    height: 13.5px;
+  }
+
+  .question-card .card-tools,
+  .question-card:hover .card-tools {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1px;
+    padding: 2px;
+    margin-bottom: 6px;
+  }
+
+  .question-card .card-tools button {
+    width: 100%;
+    min-width: 0;
+    height: 25px;
+    padding: 0;
+  }
+
+  .question-card .card-tools button svg {
+    width: 13.5px;
+    height: 13.5px;
+  }
+
+  .question-card .card-tools button.gap-tool svg {
+    width: 10.5px;
+    height: 10.5px;
   }
 
   .question-thumb,
   .manual-question-thumb {
-    height: 136px;
+    height: 98px;
+  }
+
+  .answer-row {
+    margin-top: 7px;
+    gap: 3px;
+    width: 100%;
+  }
+
+  .answer-row button {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    height: 26px;
+    padding: 0;
+    font-size: 12px;
+    border-radius: 6px;
+  }
+
+  .question-card.is-dragging .card-drag-badge {
+    padding: 5px 10px;
+    font-size: 11px;
+    gap: 4px;
   }
 
   .selection-mode .question-card {
-    padding-top: 10px;
+    padding-top: 8px;
   }
 
   .question-card.drop-before {
     border-color: #d97706;
-    box-shadow: 0 -5px 0 #d97706, 0 10px 22px rgba(15, 47, 87, 0.12);
+    box-shadow: -4px 0 0 #d97706, 0 10px 22px rgba(15, 47, 87, 0.12);
   }
 
   .question-card.drop-after {
     border-color: #d97706;
-    box-shadow: 0 5px 0 #d97706, 0 10px 22px rgba(15, 47, 87, 0.12);
+    box-shadow: 4px 0 0 #d97706, 0 10px 22px rgba(15, 47, 87, 0.12);
   }
 }
 
@@ -6662,5 +6879,13 @@ body.promo-expired #whatsNewBtn {
   .question-grid,
   .section-question-grid {
     grid-template-columns: 1fr;
+  }
+
+  .question-card.drop-before {
+    box-shadow: 0 -4px 0 #d97706, 0 10px 22px rgba(15, 47, 87, 0.12);
+  }
+
+  .question-card.drop-after {
+    box-shadow: 0 4px 0 #d97706, 0 10px 22px rgba(15, 47, 87, 0.12);
   }
 }

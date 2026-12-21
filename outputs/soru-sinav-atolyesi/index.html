@@ -10,7 +10,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./aren-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./aren-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261221-2" />
+    <link rel="stylesheet" href="./styles.css?v=20261221-3" />
   </head>
   <body>
     <div class="app-shell">
@@ -114,6 +114,10 @@
             <button id="dockAddBtn" type="button" title="Soru Ekle"><i data-lucide="plus"></i></button>
             <button id="dockClearBtn" type="button" title="Tüm Soruları Kaldır"><i data-lucide="circle-x"></i></button>
             <button id="dockSaveBtn" type="button" title="Soruları Kaydet"><i data-lucide="save"></i></button>
+            <button id="dockSettingsJumpBtn" class="dock-jump-btn" type="button" title="Test adı ve sınav ayarlarına in" aria-label="Test adı ve sınav ayarlarına in">
+              <i data-lucide="arrow-down"></i>
+              <span id="dockSettingsJumpText">Ayarlar</span>
+            </button>
             <button id="dockPreviewBtn" class="dock-preview-btn" type="button" title="Sınavı Önizle ve PDF Al">
               <i data-lucide="file-check-2"></i>
               <span>PDF Al</span>
@@ -1107,7 +1111,7 @@
     <script src="./vendor/lucide.min.js"></script>
     <script src="./vendor/html2canvas.min.js"></script>
     <script src="./vendor/jspdf.umd.min.js"></script>
-    <script src="./app.js?v=20261221-2"></script>
+    <script src="./app.js?v=20261221-3"></script>
     <script>
       if ("serviceWorker" in navigator && window.isSecureContext) {
         let swRefreshing = false;

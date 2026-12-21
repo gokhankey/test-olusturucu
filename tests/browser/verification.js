@@ -821,8 +821,8 @@ document.querySelector("#run").onclick = async () => {
       frame.style.height=prevFrameH;
     }
 
-    // Framed question cards, touch-scroll safety, and shrink-move drag UX
-    w.applyDraft({questions:Array.from({length:3},(_,i)=>({id:"ux-"+i,kind:"image",src:source,loaded:true,answer:["A","B","C"][i]})),sections:[{id:"ux-sec",start:0,title:""}],settings:{globalGap:0,watermark:{enabled:false}},fields:{}});
+    // Framed 2-column question cards, touch-scroll safety, shrink-move drag UX & fixed mobile dock
+    w.applyDraft({questions:Array.from({length:12},(_,i)=>({id:"ux-"+i,kind:"image",src:source,loaded:true,answer:["A","B","C","D","E"][i%5]})),sections:[{id:"ux-sec",start:0,title:""}],settings:{globalGap:0,watermark:{enabled:false}},fields:{}});
     const prevFW2=frame.style.width;
     const prevFH2=frame.style.height;
     try {
@@ -832,10 +832,55 @@ document.querySelector("#run").onclick = async () => {
       const card0=d.querySelector('.question-card[data-id="ux-0"]');
       const card1=d.querySelector('.question-card[data-id="ux-1"]');
       const card0Rect=card0.getBoundingClientRect();
+      const card1Rect=card1.getBoundingClientRect();
+      check(Math.abs(card0Rect.top-card1Rect.top)<4 && card1Rect.left>=card0Rect.right,`Mobile renders 2 question cards side-by-side (c0.right=${Math.round(card0Rect.right)}, c1.left=${Math.round(card1Rect.left)})`);
       const toolsRect=card0.querySelector(".card-tools").getBoundingClientRect();
       const topToolsRect=card0.querySelector(".card-top-tools").getBoundingClientRect();
+      const answerRowRect=card0.querySelector(".answer-row").getBoundingClientRect();
       const cardBorder=parseFloat(w.getComputedStyle(card0).borderTopWidth||"0");
-      check(cardBorder>=1.5 && toolsRect.left>=card0Rect.left-1 && toolsRect.right<=card0Rect.right+1 && toolsRect.top>=card0Rect.top-1 && toolsRect.bottom<=card0Rect.bottom+1 && topToolsRect.left>=card0Rect.left-1 && topToolsRect.right<=card0Rect.right+1 && topToolsRect.top>=card0Rect.top-1 && topToolsRect.bottom<=card0Rect.bottom+1,"Framed question card encloses both toolbars inside its border");
+      check(cardBorder>=1.5 && toolsRect.left>=card0Rect.left-1 && toolsRect.right<=card0Rect.right+1 && toolsRect.top>=card0Rect.top-1 && toolsRect.bottom<=card0Rect.bottom+1 && topToolsRect.left>=card0Rect.left-1 && topToolsRect.right<=card0Rect.right+1 && topToolsRect.top>=card0Rect.top-1 && topToolsRect.bottom<=card0Rect.bottom+1 && answerRowRect.left>=card0Rect.left-1 && answerRowRect.right<=card0Rect.right+1 && answerRowRect.bottom<=card0Rect.bottom+1,"Framed 2-column question card encloses both toolbars and answer row inside its border on 390px");
+
+      // Narrow 360px phone check for zero overflow
+      frame.style.width="360px";
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const c0Narrow=card0.getBoundingClientRect();
+      const c1Narrow=card1.getBoundingClientRect();
+      const tNarrow=card0.querySelector(".card-tools").getBoundingClientRect();
+      const ttNarrow=card0.querySelector(".card-top-tools").getBoundingClientRect();
+      const arNarrow=card0.querySelector(".answer-row").getBoundingClientRect();
+      check(Math.abs(c0Narrow.top-c1Narrow.top)<4 && c1Narrow.left>=c0Narrow.right && tNarrow.right<=c0Narrow.right+1 && ttNarrow.right<=c0Narrow.right+1 && arNarrow.right<=c0Narrow.right+1 && d.documentElement.scrollWidth<=361,"2-column framed cards have zero horizontal overflow on 360px phone");
+      const dockNarrow=d.querySelector("#floatingDock");
+      const dockNarrowRect=dockNarrow.getBoundingClientRect();
+      const jumpBtnNarrow=d.querySelector("#dockSettingsJumpBtn");
+      const prevBtnNarrow=d.querySelector("#dockPreviewBtn");
+      check(dockNarrowRect.left>=0 && dockNarrowRect.right<=360 && dockNarrowRect.height<=54 && jumpBtnNarrow.getBoundingClientRect().right<=prevBtnNarrow.getBoundingClientRect().left+2,"Fixed bottom dock fits on a single row at 360px phone width");
+
+      // Restore 390x844 for touch + scroll + jump tests
+      frame.style.width="390px";
+      frame.style.height="844px";
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const dock=d.querySelector("#floatingDock");
+      const jumpBtn=d.querySelector("#dockSettingsJumpBtn");
+      check(w.getComputedStyle(dock).position==="fixed" && w.getComputedStyle(jumpBtn).display!=="none" && d.querySelector("#dockSettingsJumpText").textContent==="Ayarlar","Mobile bottom dock is fixed and shows labeled Ayarlar jump button");
+      const dockBeforeScroll=dock.getBoundingClientRect();
+      w.scrollTo(0,350);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const dockAfterScroll=dock.getBoundingClientRect();
+      check(Math.abs(dockBeforeScroll.bottom-dockAfterScroll.bottom)<2 && dockAfterScroll.bottom<=844,"Fixed bottom dock stays pinned during vertical scrolling");
+      const inspector=d.querySelector(".left-panel.studio-inspector");
+      inspector.scrollIntoView({behavior:"instant",block:"start"});
+      w.dispatchEvent(new w.Event("scroll"));
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      check(jumpBtn.classList.contains("is-up") && d.querySelector("#dockSettingsJumpText").textContent==="Sorular","Jump button flips to ↑ Sorular when scrolled to Sınav Stüdyosu");
+      w.scrollTo(0,d.documentElement.scrollHeight);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const maxDockRect=dock.getBoundingClientRect();
+      const maxPrepRect=d.querySelector("#preparePaperBtn").getBoundingClientRect();
+      check(maxPrepRect.bottom<=maxDockRect.top+1,`Bottom clearance prevents fixed dock from covering #preparePaperBtn (btn=${Math.round(maxPrepRect.bottom)}, dock=${Math.round(maxDockRect.top)})`);
+      w.scrollTo(0,0);
+      w.dispatchEvent(new w.Event("scroll"));
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+
       const thumb0=card0.querySelector(".question-thumb");
       check(w.getComputedStyle(thumb0).touchAction==="pan-y","Question thumbnail allows vertical touch scrolling");
       const tRect=thumb0.getBoundingClientRect();
@@ -848,13 +893,13 @@ document.querySelector("#run").onclick = async () => {
       const hRect=handle0.getBoundingClientRect();
       const c1Rect=card1.getBoundingClientRect();
       handle0.dispatchEvent(new w.PointerEvent("pointerdown",{bubbles:true,button:0,isPrimary:true,pointerType:"touch",pointerId:72,clientX:hRect.left+12,clientY:hRect.top+12}));
-      w.dispatchEvent(new w.PointerEvent("pointermove",{bubbles:true,pointerType:"touch",pointerId:72,clientX:c1Rect.left+60,clientY:c1Rect.bottom-10}));
+      w.dispatchEvent(new w.PointerEvent("pointermove",{bubbles:true,pointerType:"touch",pointerId:72,clientX:c1Rect.left+c1Rect.width*0.75,clientY:c1Rect.top+c1Rect.height*0.6}));
       await new Promise(resolve=>setTimeout(resolve,260));
       const dragWidth=card0.getBoundingClientRect().width;
       const dragBadge=card0.querySelector(".card-drag-badge");
       const ghost=d.querySelector("#questionDragGhost");
       check(card0.classList.contains("is-dragging") && dragWidth<idleWidth*0.92 && w.getComputedStyle(dragBadge).display!=="none" && Boolean(ghost),`Dragging handle shrinks card, shows move badge, and displays floating ghost (${Math.round(idleWidth)}->${Math.round(dragWidth)})`);
-      w.dispatchEvent(new w.PointerEvent("pointerup",{bubbles:true,pointerType:"touch",pointerId:72,clientX:c1Rect.left+60,clientY:c1Rect.bottom-10}));
+      w.dispatchEvent(new w.PointerEvent("pointerup",{bubbles:true,pointerType:"touch",pointerId:72,clientX:c1Rect.left+c1Rect.width*0.75,clientY:c1Rect.top+c1Rect.height*0.6}));
       check(!d.querySelector("#questionDragGhost") && s.questions[1].id==="ux-0","Releasing drag removes ghost and reorders question");
     } finally {
       frame.style.width=prevFW2;
