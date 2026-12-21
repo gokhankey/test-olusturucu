@@ -796,6 +796,30 @@ document.querySelector("#run").onclick = async () => {
     check(s.questions.filter(q=>q.source==="auto-detect-test.png").length===4,"Running auto-detect twice adds no duplicate crops");
     d.querySelector("#uploadPdfQuestionsBtn").click();
     check(s.questions.filter(q=>q.source==="auto-detect-test.png" && q.loaded).length===4,"Uploading auto-detected crops loads all 4 questions");
+    d.querySelector("#closePdfBtn").click();
+    d.querySelector("#dockPreviewBtn").click();
+    check(!d.querySelector("#documentModal").classList.contains("hidden"),"Dock PDF Al shortcut opens document preview");
+    w.closeModal(d.querySelector("#documentModal"));
+
+    // Mobile above-the-fold layout check (390x844)
+    w.applyDraft({questions:[],sections:[{id:"m-sec",start:0,title:""}],settings:{globalGap:0,watermark:{enabled:false}},fields:{}});
+    const prevFrameW=frame.style.width;
+    const prevFrameH=frame.style.height;
+    try {
+      frame.style.width="390px";
+      frame.style.height="844px";
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const workRect=d.querySelector(".work-area").getBoundingClientRect();
+      const inspRect=d.querySelector(".left-panel.studio-inspector").getBoundingClientRect();
+      check(workRect.top<inspRect.top,"Mobile places question picker above exam settings");
+      const cards=[...d.querySelectorAll(".drop-actions .action-card")];
+      check(cards.length===4 && cards.every(card=>{const r=card.getBoundingClientRect();return r.bottom<=844 && r.left>=0 && r.right<=390;}),"All 4 question-adding cards fit above the fold on 390x844 mobile");
+      const modeTabsRect=d.querySelector(".left-panel.studio-inspector .mode-tabs").getBoundingClientRect();
+      check(modeTabsRect.bottom<=844,`Exam studio mode tabs also fit above the fold on 390x844 mobile (bottom=${Math.round(modeTabsRect.bottom)})`);
+    } finally {
+      frame.style.width=prevFrameW;
+      frame.style.height=prevFrameH;
+    }
 
     result.textContent=output.join("\n")+"\nALL CHECKS PASSED";
   } catch(error) {result.textContent=output.join("\n")+"\nERROR: "+error.stack;}

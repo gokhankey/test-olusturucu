@@ -161,6 +161,7 @@ const els = {
   dockAddBtn: $("#dockAddBtn"),
   dockClearBtn: $("#dockClearBtn"),
   dockSaveBtn: $("#dockSaveBtn"),
+  dockPreviewBtn: $("#dockPreviewBtn"),
   pdfInput: $("#pdfInput"),
   mediaInput: $("#mediaInput"),
   packageInput: $("#packageInput"),
@@ -409,6 +410,7 @@ function bindEvents() {
   els.dockAddBtn.addEventListener("click", () => openFilePicker(els.mediaInput));
   els.dockClearBtn.addEventListener("click", clearAllQuestions);
   els.dockSaveBtn.addEventListener("click", exportQuestionPackage);
+  els.dockPreviewBtn?.addEventListener("click", openDocumentPreview);
 
   els.pdfInput.addEventListener("change", (event) => loadPdfFiles(event.target.files));
   els.mediaInput.addEventListener("change", handleMediaFiles);

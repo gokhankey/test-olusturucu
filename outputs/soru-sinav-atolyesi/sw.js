@@ -1,4 +1,4 @@
-const CACHE_NAME = "key-test-hazirlayici-20261220-4";
+const CACHE_NAME = "key-test-hazirlayici-20261221-1";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",
@@ -18,7 +18,18 @@ const LOCAL_ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(LOCAL_ASSETS)));
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        LOCAL_ASSETS.map((asset) =>
+          fetch(asset, { cache: "no-cache" }).then((response) => {
+            if (!response.ok) throw new Error(`Asset fetch failed: ${asset}`);
+            return cache.put(asset, response);
+          }),
+        ),
+      ),
+    ),
+  );
   self.skipWaiting();
 });
 
