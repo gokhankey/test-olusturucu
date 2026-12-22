@@ -17,26 +17,29 @@ Sınav hazırlarken soruları farklı PDF ve görsellerden tek tek alıp düzenl
 ## Özellikler
 
 ### Soru hazırlama
+- **PDF'den tek tıkla otomatik soru seçme** (tek ve çift sütunlu sayfaları otomatik algılar)
 - PDF dosyalarından ve fotoğraflardan soru alanı seçme ve kırpma
-- Kırpılan alanları yeniden düzenleme, silme ve büyütme
-- Soru editörüyle metin ve biçimlendirilmiş içerik ekleme
-- Soruları sıralama, bölümlere ayırma ve numaralandırmayı yönetme
+- Kırpılan alanları yeniden düzenleme, silme, kalem ve metin ekleme
+- Gelişmiş **Soru Yazım Editörü** (tablo boyut seçici, kesir/kök/üs denklem aracı, sembol paleti)
+- Vektör **Çizim Stüdyosu** (canlı şekil önizleme, **Taşı**, çoğalt, geri al/yinele ve yeniden düzenleme)
+- Soruları sürükleyerek veya **`[✥]`** dokun-bırak / uzun basma ile sıralama, bölümlere ayırma ve numaralandırma
 - Sorulara cevap anahtarı işaretleme
 
 ### Sınav düzeni ve çıktı
 - Yazılı kâğıdı, yaprak test ve deneme sınavı düzenleri
+- **Akıllı sayfa sığdırma** (`Standart`, `Otomatik dengeli`, `Taşan son sayfayı sığdır`, `1 sayfaya sığdır`, `2 sayfaya sığdır`)
 - Tek, iki veya üç sütunlu sayfa yerleşimi
 - A4 ve A5 kâğıt boyutları; dikey ve yatay yönlendirme
 - Kenar boşlukları ve soru aralıklarını ayarlama
 - Metin veya görsel filigran
-- Cevap anahtarı ve optik form seçenekleri
-- PDF olarak dışa aktarma
-- Gruplar için farklı kitapçık sıraları
+- Cevap anahtarı ve **özel optik form yükleme** (`PNG`, `JPG`, `WebP`, `PDF`; ilk sayfa altı / devam / ayrı sayfa yerleşimi)
+- PDF olarak dışa aktarma ve gruplar için farklı kitapçık sıraları
 
-### Kullanım ve çevrimdışı destek
-- Mobil cihazlarda kullanılabilen, ana ekrana eklenebilir PWA
-- İlk yüklemeden sonra önbelleğe alınan uygulama dosyalarıyla çevrimdışı açılma desteği
-- Kayıt ve taslakları aynı tarayıcıda saklama
+### Kullanım, mobil deneyim ve çevrimdışı destek
+- Mobilde **yan yana 2 çerçeveli soru kartı**, ekran altında sabit hızlı işlem çubuğu ve **`↓ Ayarlar` / `↑ Sorular`** geçiş oku
+- **Sayfa yenilense bile kaybolmayan otomatik kayıt** (IndexedDB + `localStorage` yedeği)
+- Ana ekrana eklenebilir PWA ve çevrimdışı açılma desteği
+- Tek dokunuşla zümre içi bağlantı paylaşımı
 
 ## Ekran görüntüleri
 

@@ -4,10 +4,12 @@ const workspaceDraftDbName = "aren-academy-testmaker-workspace";
 const NEW_FEATURE_EXPIRES_AT = Date.parse("2027-01-04T23:59:59+03:00");
 const WHATS_NEW_DISMISSED_KEY = "aren-sinav-whats-new-20261220";
 const WHATS_NEW_SESSION_KEY = "aren-sinav-whats-new-session-20261220";
+const PUBLIC_APP_URL = "https://gokhankey.github.io/test-olusturucu/";
 let cropSourceDbPromise;
 let workspaceDraftDbPromise;
 let workspaceAutoSaveReady = false;
 let workspaceSaveTimer = null;
+let deferredInstallPrompt = null;
 
 function defaultCustomOptic() {
   return { mode: "auto", src: "", name: "", widthPercent: 100, placement: "inline" };
@@ -138,6 +140,9 @@ const els = {
   opticWidthLabel: $("#opticWidthLabel"),
   autoDetectCropsBtn: $("#autoDetectCropsBtn"),
   whatsNewBtn: $("#whatsNewBtn"),
+  shareAppBtn: $("#shareAppBtn"),
+  sideShareAppBtn: $("#sideShareAppBtn"),
+  installPwaBtn: $("#installPwaBtn"),
   whatsNewModal: $("#whatsNewModal"),
   closeWhatsNewBtn: $("#closeWhatsNewBtn"),
   dismissWhatsNewForeverBtn: $("#dismissWhatsNewForeverBtn"),
@@ -568,6 +573,27 @@ function bindEvents() {
   });
   els.autoDetectCropsBtn?.addEventListener("click", autoDetectPageQuestions);
   els.whatsNewBtn?.addEventListener("click", () => openWhatsNewModal("autodetect"));
+  els.shareAppBtn?.addEventListener("click", shareAppLink);
+  els.sideShareAppBtn?.addEventListener("click", shareAppLink);
+  els.installPwaBtn?.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    try {
+      await deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+    } catch {}
+    deferredInstallPrompt = null;
+    els.installPwaBtn?.classList.add("hidden");
+  });
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    els.installPwaBtn?.classList.remove("hidden");
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    els.installPwaBtn?.classList.add("hidden");
+    showToast("Aren Sınav Atölyesi ana ekrana eklendi");
+  });
   $$("[data-whats-new-select]").forEach((button) => {
     button.addEventListener("click", () => selectWhatsNewTab(button.dataset.whatsNewSelect));
   });
@@ -5357,6 +5383,40 @@ function getExportStyles() {
       }
     })
     .join("\n");
+}
+
+async function shareAppLink() {
+  const title = "Aren Sınav Atölyesi — Ücretsiz Online Test ve Yazılı Hazırlama";
+  const text = "PDF'den tek tıkla soru kırpıp saniyeler içinde yazılı, yaprak test ve optik form hazırlayabileceğin ücretsiz araç:";
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url: PUBLIC_APP_URL });
+      return;
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      console.warn("App share fallback", error);
+    }
+  }
+  const shareCopy = `${text} ${PUBLIC_APP_URL}`;
+  let copied = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(shareCopy);
+      copied = true;
+    } catch {}
+  }
+  if (!copied) {
+    const helper = document.createElement("textarea");
+    helper.value = shareCopy;
+    helper.setAttribute("readonly", "");
+    helper.style.position = "fixed";
+    helper.style.left = "-9999px";
+    document.body.appendChild(helper);
+    helper.select();
+    try { copied = document.execCommand("copy"); } catch {}
+    helper.remove();
+  }
+  showToast(copied ? "Bağlantı kopyalandı! Zümre grubunda paylaşabilirsin" : PUBLIC_APP_URL);
 }
 
 function openEmailShareModal() {

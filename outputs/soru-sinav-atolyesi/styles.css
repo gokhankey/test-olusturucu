@@ -5294,6 +5294,86 @@ body {
   color: var(--line-strong);
 }
 
+body.member-edition .public-only {
+  display: none !important;
+}
+
+.share-app-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f4f8fd;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.share-app-btn:hover,
+.share-app-btn:focus-visible {
+  background: #e8f1fc;
+  border-color: #93b4d8;
+}
+
+.share-app-btn svg {
+  width: 15px;
+  height: 15px;
+  color: var(--blue);
+  flex: 0 0 auto;
+}
+
+.doc-side .side-share-app-btn {
+  background: #fffbeb;
+  border: 1px solid #f5d08a;
+  color: #92400e;
+}
+
+.doc-side .side-share-app-btn:hover {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.footer-github-link,
+.footer-install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  padding: 2px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.footer-github-link:hover,
+.footer-install-btn:hover {
+  background: #eef4fb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.footer-github-link svg,
+.footer-install-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
+.footer-github-link svg {
+  color: #d97706;
+}
+
 body:not(.member-edition) .layout-preview-sheet img,
 body:not(.member-edition) .layout-preview-sheet:not(.preview-classic)::before {
   display: none;
@@ -6125,6 +6205,16 @@ body.promo-expired #whatsNewBtn {
   }
 
   .whats-new-trigger-text {
+    display: none;
+  }
+
+  .share-app-btn {
+    min-height: 34px;
+    width: 34px;
+    padding: 0;
+  }
+
+  .share-app-btn span {
     display: none;
   }
 

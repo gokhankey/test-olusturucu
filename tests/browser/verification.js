@@ -1014,6 +1014,22 @@ document.querySelector("#run").onclick = async () => {
     );
     await w2.clearStoredWorkspaceDraft();
 
+    // SEO, Open Graph preview card & one-tap share checks
+    const metaDesc=d2.querySelector('meta[name="description"]')?.getAttribute("content")||"";
+    const ogImg=d2.querySelector('meta[property="og:image"]')?.getAttribute("content")||"";
+    const ldJson=d2.querySelector('script[type="application/ld+json"]')?.textContent||"";
+    check(metaDesc.length>50 && ogImg.endsWith("/og-preview.png") && ldJson.includes("WebApplication"),"SEO meta description, Open Graph image and JSON-LD schema are present");
+    check(Boolean(d2.querySelector("#shareAppBtn")) && Boolean(d2.querySelector("#sideShareAppBtn")) && Boolean(d2.querySelector(".footer-github-link")),"Share buttons and GitHub star link are present");
+    const origShare=w2.navigator.share;
+    let sharedPayload=null;
+    try {
+      Object.defineProperty(w2.navigator,"share",{configurable:true,value:async(data)=>{sharedPayload=data;}});
+      await w2.shareAppLink();
+      check(Boolean(sharedPayload) && sharedPayload.url==="https://gokhankey.github.io/test-olusturucu/","shareAppLink invokes Web Share API with public app URL");
+    } finally {
+      Object.defineProperty(w2.navigator,"share",{configurable:true,value:origShare});
+    }
+
     result.textContent=output.join("\n")+"\nALL CHECKS PASSED";
   } catch(error) {result.textContent=output.join("\n")+"\nERROR: "+error.stack;}
 };
