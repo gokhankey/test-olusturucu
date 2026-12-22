@@ -4408,11 +4408,11 @@ body {
 }
 
 .editor-toolbar button sub {
-  top: 0.28em;
+  top: 0.36em;
 }
 
 .editor-toolbar button sup {
-  top: -0.34em;
+  top: -0.40em;
 }
 
 .editor-toolbar button:hover,
@@ -7087,6 +7087,9 @@ body.promo-expired #whatsNewBtn {
     font-size: 11px;
     line-height: 1.15;
     white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .editor-header-actions {
@@ -7200,7 +7203,7 @@ body.promo-expired #whatsNewBtn {
   }
 }
 
-@media (max-width: 355px) {
+@media (max-width: 440px) {
   #toolsMenuBtn {
     width: 33px;
     padding: 0;

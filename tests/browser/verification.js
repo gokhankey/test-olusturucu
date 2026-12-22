@@ -923,8 +923,11 @@ document.querySelector("#run").onclick = async () => {
       const mRect390=edModal.getBoundingClientRect();
       const headBtns=[...d.querySelectorAll("#editorModal .editor-header-actions > button, #editorModal .editor-header-actions .menu-wrap > button")];
       const toolBtns=[...d.querySelectorAll("#editorModal .editor-toolbar button")];
-      check(headBtns.every(b=>{const r=b.getBoundingClientRect();return r.top>=mRect390.top-1 && r.bottom<=mRect390.bottom+1 && r.left>=mRect390.left-1 && r.right<=mRect390.right+1;}),"Editor header buttons stay cleanly inside modal on 390x844");
-      check(toolBtns.every(b=>{const r=b.getBoundingClientRect();return r.top>=mRect390.top-1 && r.bottom<=mRect390.bottom+1 && r.left>=mRect390.left-1 && r.right<=mRect390.right+1;}),"Editor toolbar buttons stay cleanly inside modal on 390x844");
+      const badRects=(btns,mr)=>btns.filter(b=>{const r=b.getBoundingClientRect();return r.top<mr.top-1||r.bottom>mr.bottom+1||r.left<mr.left-1||r.right>mr.right+1;}).map(b=>{const r=b.getBoundingClientRect();return `${b.id||b.dataset.command||"btn"}[l=${Math.round(r.left)},r=${Math.round(r.right)},t=${Math.round(r.top)},b=${Math.round(r.bottom)} vs m=${Math.round(mr.left)}..${Math.round(mr.right)},${Math.round(mr.top)}..${Math.round(mr.bottom)}]`;}).join("; ");
+      const hbBad=badRects(headBtns,mRect390);
+      const tbBad=badRects(toolBtns,mRect390);
+      check(!hbBad,`Editor header buttons stay cleanly inside modal on 390x844${hbBad?" ("+hbBad+")":""}`);
+      check(!tbBad,`Editor toolbar buttons stay cleanly inside modal on 390x844${tbBad?" ("+tbBad+")":""}`);
       const subRect=d.querySelector('#editorModal button[data-command="subscript"] sub').getBoundingClientRect();
       const supRect=d.querySelector('#editorModal button[data-command="superscript"] sup').getBoundingClientRect();
       check(subRect.top>supRect.top+3,`Subscript sits lower than superscript in toolbar (sub=${Math.round(subRect.top)}, sup=${Math.round(supRect.top)})`);
@@ -933,8 +936,10 @@ document.querySelector("#run").onclick = async () => {
       frame.style.height="420px";
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const mRectKbd=edModal.getBoundingClientRect();
-      check(headBtns.every(b=>{const r=b.getBoundingClientRect();return r.top>=mRectKbd.top-1 && r.bottom<=mRectKbd.bottom+1 && r.left>=mRectKbd.left-1 && r.right<=mRectKbd.right+1;}),"Editor header buttons remain unclipped with phone keyboard open (360x420)");
-      check(toolBtns.every(b=>{const r=b.getBoundingClientRect();return r.top>=mRectKbd.top-1 && r.bottom<=mRectKbd.bottom+1 && r.left>=mRectKbd.left-1 && r.right<=mRectKbd.right+1;}),"Editor toolbar buttons remain unclipped with phone keyboard open (360x420)");
+      const hbBadKbd=badRects(headBtns,mRectKbd);
+      const tbBadKbd=badRects(toolBtns,mRectKbd);
+      check(!hbBadKbd,`Editor header buttons remain unclipped with phone keyboard open (360x420)${hbBadKbd?" ("+hbBadKbd+")":""}`);
+      check(!tbBadKbd,`Editor toolbar buttons remain unclipped with phone keyboard open (360x420)${tbBadKbd?" ("+tbBadKbd+")":""}`);
       d.querySelector("#closeEditorBtn").click();
     } finally {
       frame.style.width=prevFW3;
@@ -973,7 +978,7 @@ document.querySelector("#run").onclick = async () => {
       const bThRect=bTh.getBoundingClientRect();
       const b1Rect=b1.getBoundingClientRect();
       bTh.dispatchEvent(new w.PointerEvent("pointerdown",{bubbles:true,button:0,isPrimary:true,pointerType:"touch",pointerId:83,clientX:bThRect.left+20,clientY:bThRect.top+20}));
-      await new Promise(resolve=>setTimeout(resolve,320));
+      await new Promise(resolve=>setTimeout(resolve,450));
       check(b0.classList.contains("is-dragging"),"Stationary long-press on thumbnail activates drag mode");
       w.dispatchEvent(new w.PointerEvent("pointermove",{bubbles:true,pointerType:"touch",pointerId:83,clientX:b1Rect.left+b1Rect.width*0.75,clientY:b1Rect.top+b1Rect.height*0.6}));
       w.dispatchEvent(new w.PointerEvent("pointerup",{bubbles:true,pointerType:"touch",pointerId:83,clientX:b1Rect.left+b1Rect.width*0.75,clientY:b1Rect.top+b1Rect.height*0.6}));

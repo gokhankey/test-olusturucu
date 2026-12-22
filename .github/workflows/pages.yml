@@ -30,6 +30,8 @@ jobs:
           mkdir -p _site/outputs
           cp index.html _site/index.html
           cp .nojekyll _site/.nojekyll
+          cp robots.txt _site/robots.txt
+          cp sitemap.xml _site/sitemap.xml
           cp -R outputs/soru-sinav-atolyesi _site/outputs/
 
       - name: Configure Pages
@@ -41,10 +43,7 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-          name: github-pages-${{ github.run_id }}
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages-${{ github.run_id }}
