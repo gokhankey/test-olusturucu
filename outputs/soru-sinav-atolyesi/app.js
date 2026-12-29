@@ -1,6 +1,7 @@
 const storageKey = "soru-sinav-atolyesi-draft-v2";
 const cropSourceDbName = "aren-academy-testmaker-crop-sources";
 const workspaceDraftDbName = "aren-academy-testmaker-workspace";
+const IMAGE_EDIT_PREFS_KEY = "aren-sinav-image-edit-prefs-v1";
 const NEW_FEATURE_EXPIRES_AT = Date.parse("2027-01-04T23:59:59+03:00");
 const WHATS_NEW_DISMISSED_KEY = "aren-sinav-whats-new-20261220";
 const WHATS_NEW_SESSION_KEY = "aren-sinav-whats-new-session-20261220";
@@ -13,6 +14,78 @@ let deferredInstallPrompt = null;
 
 function defaultCustomOptic() {
   return { mode: "auto", src: "", name: "", widthPercent: 100, placement: "inline" };
+}
+
+function defaultCropToolSizes() {
+  return { erase: 12, pen: 3, text: 18 };
+}
+
+function clampImageToolSize(mode, value) {
+  const minimum = mode === "text" ? 8 : 1;
+  const maximum = mode === "pen" ? 24 : 72;
+  const fallback = defaultCropToolSizes()[mode] || minimum;
+  const parsed = Number(value);
+  return clamp(Math.round(Number.isFinite(parsed) ? parsed : fallback), minimum, maximum);
+}
+
+function loadImageEditPrefs() {
+  try {
+    const raw = window.localStorage.getItem(IMAGE_EDIT_PREFS_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return;
+    if (["erase", "pen", "text"].includes(parsed.lastImageEditTool)) {
+      state.lastImageEditTool = parsed.lastImageEditTool;
+    }
+    if (["select", "erase", "pen", "text"].includes(parsed.lastCropEditMode)) {
+      state.lastCropEditMode = parsed.lastCropEditMode;
+    }
+    if (parsed.sizes && typeof parsed.sizes === "object") {
+      ["erase", "pen", "text"].forEach((mode) => {
+        if (parsed.sizes[mode] !== undefined) {
+          state.cropToolSizes[mode] = clampImageToolSize(mode, parsed.sizes[mode]);
+        }
+      });
+    }
+    if (typeof parsed.color === "string" && /^#[0-9a-f]{6}$/i.test(parsed.color)) {
+      state.cropToolColor = parsed.color.toLowerCase();
+    }
+  } catch {
+    // Ignore storage read errors in restricted contexts.
+  }
+}
+
+function saveImageEditPrefs() {
+  try {
+    window.localStorage.setItem(
+      IMAGE_EDIT_PREFS_KEY,
+      JSON.stringify({
+        lastImageEditTool: state.lastImageEditTool,
+        lastCropEditMode: state.lastCropEditMode,
+        sizes: {
+          erase: clampImageToolSize("erase", state.cropToolSizes.erase),
+          pen: clampImageToolSize("pen", state.cropToolSizes.pen),
+          text: clampImageToolSize("text", state.cropToolSizes.text),
+        },
+        color: state.cropToolColor,
+      }),
+    );
+  } catch {
+    // Ignore storage write errors in restricted contexts.
+  }
+}
+
+function resetImageEditPrefs() {
+  state.lastImageEditTool = "pen";
+  state.lastCropEditMode = "select";
+  state.cropToolSizes = defaultCropToolSizes();
+  state.cropToolColor = "#17283b";
+  try {
+    window.localStorage.removeItem(IMAGE_EDIT_PREFS_KEY);
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+  updateCropModeUi();
 }
 
 const state = {
@@ -36,7 +109,9 @@ const state = {
   cropNativeSize: null,
   cropTouches: new Map(),
   pinchGesture: null,
-  cropToolSizes: { erase: 12, pen: 3, text: 18 },
+  lastImageEditTool: "pen",
+  lastCropEditMode: "select",
+  cropToolSizes: defaultCropToolSizes(),
   cropToolColor: "#17283b",
   cropEdits: [],
   cropEditGesture: null,
@@ -383,6 +458,7 @@ async function init() {
   updateEquationPreview();
   updateEditorWordStats();
   updateDrawingControlsUi();
+  loadImageEditPrefs();
   updateCropModeUi();
   updateCustomOpticUi();
   applyExamMode();
@@ -493,7 +569,10 @@ function bindEvents() {
   $$("[data-crop-mode]").forEach((button) => button.addEventListener("click", () => setCropMode(button.dataset.cropMode)));
   els.cropToolSize.addEventListener("input", () => setCropToolSize(els.cropToolSize.value));
   els.cropToolSizeValue.addEventListener("change", () => setCropToolSize(els.cropToolSizeValue.value));
-  els.cropToolColor.addEventListener("input", () => { state.cropToolColor = els.cropToolColor.value; });
+  els.cropToolColor.addEventListener("input", () => {
+    state.cropToolColor = els.cropToolColor.value;
+    saveImageEditPrefs();
+  });
   els.undoCropEditBtn.addEventListener("click", () => {
     state.cropEdits.pop();
     if (!state.cropEdits.includes(state.selectedCropText)) state.selectedCropText = null;
@@ -1412,6 +1491,13 @@ function setCropMode(mode) {
     return;
   }
   state.cropMode = mode;
+  if (state.editingCropId && ["select", "erase", "pen", "text"].includes(mode)) {
+    state.lastCropEditMode = mode;
+    if (["erase", "pen", "text"].includes(mode)) {
+      state.lastImageEditTool = mode;
+    }
+    saveImageEditPrefs();
+  }
   if (mode !== "text") state.selectedCropText = null;
   updateCropModeUi();
   if (state.selection) {
@@ -1450,13 +1536,15 @@ function updateCropModeUi() {
 }
 
 function setCropToolSize(value) {
+  if (!["erase", "pen", "text"].includes(state.cropMode)) return;
   const minimum = state.cropMode === "text" ? 8 : 1;
   const maximum = state.cropMode === "pen" ? 24 : 72;
-  const size = clamp(Math.round(Number(value) || minimum), minimum, maximum);
+  const size = clampImageToolSize(state.cropMode, value);
   state.cropToolSizes[state.cropMode] = size;
   els.cropToolSize.value = String(size);
   els.cropToolSizeValue.value = String(size);
   els.cropToolSize.parentElement.style.setProperty("--crop-progress", `${100 * (size - minimum) / (maximum - minimum)}%`);
+  saveImageEditPrefs();
 }
 
 function addCropText() {
@@ -1979,15 +2067,15 @@ function confirmPdfCrop() {
 function editPdfCrop(id) {
   const question = findQuestion(id);
   if (!question || state.cropRendering) return;
-  state.cropMode = "select";
   state.editingCropId = id;
-  updateCropModeUi();
   const box = relativeToCanvasBox(question.box);
   state.selection = { startX: box.x, startY: box.y, endX: box.x + box.width, endY: box.y + box.height };
   state.cropGesture = null;
   state.cropEdits = structuredClone(question.cropEdits || (question.erasureStrokes || []).map((stroke) => ({ ...stroke, type: "erase" })));
   state.selectedCropText = null;
   state.selectedAnswer = question.answer || "";
+  state.cropMode = ["select", "erase", "pen", "text"].includes(state.lastCropEditMode) ? state.lastCropEditMode : "select";
+  updateCropModeUi();
   renderPdfOverlays();
   drawSelection();
   positionSelectionConfirm(box);
@@ -2010,17 +2098,33 @@ function applyCropEdits(canvas, edits) {
 function bindQuestionImageEditor() {
   $$('[data-image-mode]').forEach((button) => button.addEventListener('click', () => {
     if (!state.imageEditor) return;
-    state.imageEditor.mode = button.dataset.imageMode;
+    const mode = button.dataset.imageMode;
+    state.imageEditor.mode = mode;
     state.imageEditor.selectedText = null;
+    if (["erase", "pen", "text"].includes(mode)) {
+      state.lastImageEditTool = mode;
+      state.lastCropEditMode = mode;
+      saveImageEditPrefs();
+    }
     updateQuestionImageEditor();
   }));
   els.questionImageSize.addEventListener('input', () => {
     if (!state.imageEditor) return;
-    state.imageEditor.sizes[state.imageEditor.mode] = Number(els.questionImageSize.value);
-    els.questionImageSizeValue.textContent = els.questionImageSize.value;
+    const mode = state.imageEditor.mode;
+    const size = clampImageToolSize(mode, els.questionImageSize.value);
+    state.imageEditor.sizes[mode] = size;
+    if (["erase", "pen", "text"].includes(mode)) {
+      state.cropToolSizes[mode] = size;
+      saveImageEditPrefs();
+    }
+    els.questionImageSize.value = String(size);
+    els.questionImageSizeValue.textContent = String(size);
   });
   els.questionImageColor.addEventListener('input', () => {
-    if (state.imageEditor) state.imageEditor.color = els.questionImageColor.value;
+    if (!state.imageEditor) return;
+    state.imageEditor.color = els.questionImageColor.value;
+    state.cropToolColor = els.questionImageColor.value;
+    saveImageEditPrefs();
   });
   els.undoQuestionImageBtn.addEventListener('click', () => {
     if (!state.imageEditor) return;
@@ -2068,9 +2172,13 @@ async function openQuestionImageEditor(question) {
     baseSrc: source.src,
     source,
     edits: structuredClone(question.imageEdits || []),
-    mode: 'pen',
-    sizes: { erase: 12, pen: 3, text: 18 },
-    color: '#17283b',
+    mode: ["erase", "pen", "text"].includes(state.lastImageEditTool) ? state.lastImageEditTool : "pen",
+    sizes: {
+      erase: clampImageToolSize("erase", state.cropToolSizes.erase),
+      pen: clampImageToolSize("pen", state.cropToolSizes.pen),
+      text: clampImageToolSize("text", state.cropToolSizes.text),
+    },
+    color: state.cropToolColor || "#17283b",
     gesture: null,
     selectedText: null,
     textPoint: null,

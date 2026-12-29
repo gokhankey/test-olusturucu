@@ -53,6 +53,7 @@ document.querySelector("#run").onclick = async () => {
   try {
     await w.__workspaceInitPromise;
     await w.clearStoredWorkspaceDraft();
+    w.resetImageEditPrefs();
     if (s.questions.length) {
       w.applyDraft({ questions: [], sections: [{ id: "default-section", start: 0, title: "" }], settings: { globalGap: 0, watermark: { enabled: false } }, fields: { testTitle: "", schoolName: "", pageLayout: "classic", autoFitMode: "standard", includeAnswerKey: false, includeOptic: false, groupName: "Grup Yok" } }, { skipAutoSave: true });
     }
@@ -235,6 +236,8 @@ document.querySelector("#run").onclick = async () => {
     d.querySelector('.question-card [data-card-action="edit-image"]').click();
     await waitForImageEditor(w);
     check(!d.querySelector('#questionImageModal').classList.contains('hidden') && s.imageEditor?.questionId===id,"Card button opens the shared image editor");
+    check(s.imageEditor.mode==='text',"Card image editor remembers last tool selected in PDF crop");
+    d.querySelector('[data-image-mode="pen"]').click();
     check(w.getComputedStyle(d.querySelector('#questionImageSize')).paddingLeft==='0px' && w.getComputedStyle(d.querySelector('#questionImageSize')).paddingRight==='0px',"Image editor slider has no inset at either endpoint");
     const imageEditorCanvas=d.querySelector('#questionImageCanvas');
     const imageEditorCapture=imageEditorCanvas.setPointerCapture;
@@ -297,6 +300,33 @@ document.querySelector("#run").onclick = async () => {
     await waitForImageEditor(w);
     check(s.imageEditor?.questionId===photo.id,"Photo opens in card image editor");
     d.querySelector('#cancelQuestionImageBtn').click();
+
+    // Persistent image/crop edit tool, size and color preferences across openings and sync
+    d.querySelector(`.question-card[data-id="${photo.id}"] [data-card-action="edit-image"]`).click();
+    await waitForImageEditor(w);
+    d.querySelector('[data-image-mode="erase"]').click();
+    const imgSizeInput=d.querySelector('#questionImageSize');
+    imgSizeInput.value="34";
+    imgSizeInput.dispatchEvent(new w.Event("input",{bubbles:true}));
+    d.querySelector('[data-image-mode="pen"]').click();
+    imgSizeInput.value="9";
+    imgSizeInput.dispatchEvent(new w.Event("input",{bubbles:true}));
+    d.querySelector('[data-image-mode="erase"]').click();
+    check(imgSizeInput.value==="34" && d.querySelector('#questionImageSizeValue').textContent==="34","Switching image editor tools keeps each tool's size");
+    d.querySelector('#cancelQuestionImageBtn').click();
+
+    d.querySelector(`.question-card[data-id="${photo.id}"] [data-card-action="edit-image"]`).click();
+    await waitForImageEditor(w);
+    check(s.imageEditor.mode==="erase" && imgSizeInput.value==="34" && s.imageEditor.sizes.pen===9,"Image editor remembers last tool and sizes after reopening");
+    d.querySelector('#cancelQuestionImageBtn').click();
+
+    w.editPdfCrop(id);
+    check(s.cropMode==="erase" && d.querySelector("#cropToolSizeValue").value==="34","PDF crop editor inherits last tool and size from image editor");
+    w.setCropMode("pen");
+    w.setCropToolSize(11);
+    d.querySelector("#cropToolColor").value="#dc2626";
+    d.querySelector("#cropToolColor").dispatchEvent(new w.Event("input",{bubbles:true}));
+    w.confirmPdfCrop();
     const grid=d.querySelector('#questionGrid');
     const originalGridCapture=grid.setPointerCapture;
     grid.setPointerCapture=()=>{};
@@ -1017,6 +1047,26 @@ document.querySelector("#run").onclick = async () => {
       d2.querySelector("#loadedCountText").textContent==="3 öğe yüklendi",
       "Questions, answers and exam title persist automatically across real page reload"
     );
+    check(
+      s2.lastImageEditTool==="pen" &&
+      s2.lastCropEditMode==="pen" &&
+      s2.cropToolSizes.erase===34 &&
+      s2.cropToolSizes.pen===11 &&
+      s2.cropToolColor==="#dc2626",
+      "Image/crop edit tool, sizes and color persist across real page reload"
+    );
+    d2.querySelector('.question-card[data-id="persist-0"] [data-card-action="edit-image"]').click();
+    await waitForImageEditor(w2);
+    check(
+      s2.imageEditor.mode==="pen" &&
+      d2.querySelector('#questionImageSize').value==="11" &&
+      d2.querySelector('#questionImageColor').value==="#dc2626",
+      "Reopened image editor after reload starts with last saved tool, size and color"
+    );
+    d2.querySelector('[data-image-mode="erase"]').click();
+    check(d2.querySelector('#questionImageSize').value==="34","Eraser keeps saved size after reload");
+    d2.querySelector('#cancelQuestionImageBtn').click();
+    w2.resetImageEditPrefs();
     await w2.clearStoredWorkspaceDraft();
 
     // SEO, Open Graph preview card & one-tap share checks
